@@ -1,0 +1,20 @@
+{
+  "name": "searcher",
+  "version": "0.1.0",
+  "description": "Ctrl+F search for your AI chats",
+  "main": "dist/main/main.js",
+"scripts": {
+  "copy": "node -e \"require('fs').cpSync('src/renderer','dist/renderer',{recursive:true,filter:s=>!s.endsWith('.ts')})\"",
+  "build": "tsc && npm run copy",
+  "start": "npm run build && electron ."
+},
+  "keywords": [],
+  "author": "Naufil-29",
+  "license": "MIT",
+  "type": "module",
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "electron": "^45.8.2",
+    "typescript": "^7.1.2"
+  }
+}
