@@ -13,9 +13,18 @@
   --accent-soft: #3b82f61f;
   --hover: #ffffff14;
   --hover-soft: #ffffff08;
-  --mark: #f5c518;
+  --mark: #f5c518;             /* the current match: strong */
+  --mark-soft: #f5c51833;       /* every other match: soft, like VS Code */
   --error: #ef4444;
   --code-bg: #181818;
+  --border-strong: #5a5a5a;     /* inputs and dropdowns on hover */
+  --list-hover: #2a2d2e;        /* VS Code's list hover color */
+  --selected: #04395e;          /* VS Code's selected list item */
+  --danger: #e81123;            /* close button on hover (same red as Windows) */
+
+  /* Same fonts as VS Code and the Claude Code panel */
+  --ui-font: 'Segoe WPC', 'Segoe UI', system-ui, sans-serif;
+  --mono-font: 'Cascadia Code', 'Cascadia Mono', Consolas, 'Courier New', monospace;
 }
 
 /* Light theme. The theme setting (System / Dark / Light) is applied by the main
@@ -33,9 +42,13 @@
     --accent-soft: #2563eb1a;
     --hover: #0000000f;
     --hover-soft: #00000008;
-    --mark: #ffd54a;
+    --mark: #ffc800;
+    --mark-soft: #ffc80040;
     --error: #dc2626;
     --code-bg: #f7f7f7;
+    --border-strong: #a8a8a8;
+    --list-hover: #f0f0f0;
+    --selected: #d6ebff;
   }
 }
 
@@ -46,7 +59,7 @@ body {
   flex-direction: column;
   background: var(--bg);
   color: var(--text);
-  font: 13px system-ui, sans-serif;
+  font: 13px/1.4 var(--ui-font);
   border: 1px solid var(--border);
 }
 
@@ -71,7 +84,7 @@ body {
 }
 .titlebar button,
 .titlebar select { -webkit-app-region: no-drag; } /* must stay clickable */
-.logo { font-weight: 600; }
+.logo { width: 18px; height: 18px; flex: none; margin-right: 2px; }
 /* Project and chat dropdowns: about half the bar together, so it doesn't look stretched */
 .project-select {
   flex: 0 1 auto;
@@ -119,8 +132,23 @@ button {
 }
 button:hover { background: var(--hover); }
 button:disabled { opacity: 0.5; cursor: default; }
-.icon-btn { width: 26px; height: 26px; }
-.toggle { padding: 3px 6px; color: var(--muted); font-family: monospace; }
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  display: inline-grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  flex: none;
+}
+.icon-btn:hover { color: var(--text); }
+.icon { width: 16px; height: 16px; }
+.icon-gear { width: 18px; height: 18px; }
+/* Close turns red, settings turns blue, both with a white icon */
+.close-btn:hover { background: var(--danger); color: #fff; }
+.settings-btn:hover { background: var(--accent); color: #fff; }
+.toggle { padding: 3px 6px; color: var(--muted); font-family: var(--mono-font); font-size: 12px; }
+.toggle:hover { color: var(--text); }
 .toggle.active { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 
 /* ----- Search row ----- */
@@ -140,6 +168,7 @@ button:disabled { opacity: 0.5; cursor: default; }
   font: inherit;
   outline: none;
 }
+#query:hover { border-color: var(--border-strong); }
 #query:focus { border-color: var(--accent); }
 #query.error { border-color: var(--error); }
 
@@ -153,11 +182,47 @@ select {
   padding: 3px;
   font: inherit;
 }
+select:hover:not(:disabled) { border-color: var(--border-strong); }
+select:focus { border-color: var(--accent); outline: none; }
 .counter { flex: 1; color: var(--muted); font-size: 12px; padding-left: 4px; }
 
 /* ----- Results ----- */
 /* Results on the left, the selected message on the right */
-.panes { flex: 1; min-height: 0; display: flex; }
+.panes { flex: 1; min-height: 0; display: flex; position: relative; }
+
+/* ----- Loading screen (covers the results, not the search box) ----- */
+.loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: var(--bg);
+  animation: fade-in 0.15s ease-out;
+}
+.loading[hidden] { display: none; }
+.loading-logo { width: 84px; height: 84px; }
+.loading-text { margin: 0; color: var(--muted); font-size: 12px; }
+
+/* Three dots: each one lights up blue in turn */
+.dots { display: flex; gap: 10px; }
+.dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--border);
+  animation: dot 1.2s ease-in-out infinite;
+}
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+@keyframes dot {
+  0%, 60%, 100% { background: var(--border); transform: scale(1); }
+  30% { background: #1f9cf0; transform: scale(1.3); }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .results { flex: 1; min-width: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .panes:has(.detail:not([hidden])) .results {
   flex: 0 0 clamp(230px, 34%, 340px);
@@ -181,8 +246,8 @@ select {
   border-left: 3px solid transparent;
   cursor: pointer;
 }
-.result:hover { background: var(--hover-soft); }
-.result.selected { background: var(--accent-soft); border-left-color: var(--accent); }
+.result:hover { background: var(--list-hover); }
+.result.selected { background: var(--selected); border-left-color: var(--accent); }
 /* "Similar · 3" line between exact and similar results */
 .divider {
   padding: 4px 12px;
@@ -224,6 +289,7 @@ select {
 .detail-who { color: var(--text); font-weight: 600; }
 .detail-time { flex: 1; }
 .copy-btn { padding: 2px 10px; border-color: var(--border); font-size: 11px; }
+.copy-btn:hover, .banner-btn:hover, .hotkey-btn:hover { border-color: var(--accent); }
 
 /* ----- The message, drawn like the chat (markdown.ts) ----- */
 .md { line-height: 1.55; word-break: break-word; user-select: text; cursor: text; }
@@ -252,7 +318,7 @@ select {
 .md-li-text { flex: 1; min-width: 0; white-space: pre-wrap; }
 
 /* Code: `inline` and the boxed blocks, like Claude Code's command boxes */
-.md code, .md pre { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+.md code, .md pre { font-family: var(--mono-font); font-size: 12px; }
 .md-inline-code { padding: 1px 5px; border-radius: 4px; background: var(--hover); }
 .md-code { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--code-bg); }
 .md-code-head {
@@ -275,7 +341,11 @@ select {
 .md th { background: var(--panel); font-weight: 600; white-space: nowrap; }
 .md tbody tr:nth-child(even) { background: var(--hover-soft); }
 
-mark { background: var(--mark); color: #000; border-radius: 2px; }
+/* Matches: soft everywhere; strong for the selected result and the current match (like VS Code) */
+mark { background: var(--mark-soft); color: inherit; border-radius: 2px; }
+.result.selected mark,
+.detail mark.current { background: var(--mark); color: #000; }
+.detail mark.current { outline: 1px solid var(--mark); outline-offset: 1px; }
 
 /* Empty states and notes in the results list */
 .empty { padding: 28px 24px; text-align: center; color: var(--muted); line-height: 1.6; }
@@ -286,7 +356,7 @@ kbd {
   border-bottom-width: 2px;
   border-radius: 4px;
   background: var(--panel);
-  font: 11px system-ui, sans-serif;
+  font: 11px var(--ui-font);
 }
 .note { padding: 8px 12px; color: var(--muted); font-size: 12px; text-align: center; background: var(--panel); }
 
@@ -310,7 +380,7 @@ kbd {
   padding: 5px 10px;
   border-color: var(--border);
   background: var(--panel);
-  font-family: monospace;
+  font-family: var(--mono-font);
 }
 .hotkey-btn.recording { border-color: var(--accent); color: var(--accent); }
 .switch { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }

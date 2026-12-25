@@ -349,8 +349,13 @@ async function showWindow(focusedTitle: string | null): Promise<void> {
   lastFocusedTitle = focusedTitle;
   win.show();
   win.focus();
-  await autoSelect(focusedTitle);
-  win.webContents.send('window:shown');
+  // Picking the chat can take a moment with big chats: the page shows its loading screen meanwhile
+  win.webContents.send('chat:loading');
+  try {
+    await autoSelect(focusedTitle);
+  } finally {
+    win.webContents.send('window:shown');
+  }
 }
 
 function hideWindow(): void {

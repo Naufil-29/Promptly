@@ -16,6 +16,7 @@ const api: SearcherAPI = {
   hideWindow: () => ipcRenderer.send('window:hide'),
 
   // Main tells the page "you were just shown" (hotkey, tray, second launch)
+  onLoading: (callback) => ipcRenderer.on('chat:loading', () => callback()),
   onWindowShown: (callback) => {
     ipcRenderer.on('window:shown', () => callback());
   },

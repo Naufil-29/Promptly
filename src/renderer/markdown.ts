@@ -244,12 +244,14 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className = ''): HT
 function marked(text: string, ranges: MatchRange[], span: Span): DocumentFragment {
   const fragment = document.createDocumentFragment();
   let pos = span.start;
-  for (const r of ranges) {
+  for (let i = 0; i < ranges.length; i++) {
+    const r = ranges[i];
     if (r.end <= pos) continue;
     if (r.start >= span.end) break;
     const a = Math.max(r.start, pos), b = Math.min(r.end, span.end);
     if (a > pos) fragment.append(text.slice(pos, a));
     const mark = make('mark');
+    mark.dataset.match = String(i); // which match this is, for ↑ ↓ (one match can be split over 2 marks)
     mark.textContent = text.slice(a, b);
     fragment.append(mark);
     pos = b;

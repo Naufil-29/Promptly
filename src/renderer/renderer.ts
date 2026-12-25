@@ -15,6 +15,8 @@ const roleSelect = byId<HTMLSelectElement>('role');
 const counter = byId('counter');
 const resultsList = byId<HTMLUListElement>('results');
 const detailPane = byId('detail');
+const loadingBox = byId('loading');
+const loadingText = byId('loading-text');
 const projectSelect = byId<HTMLSelectElement>('project-select');
 const chatSelect = byId<HTMLSelectElement>('chat-select');
 const hookBanner = byId('hook-banner');
@@ -39,6 +41,44 @@ let detail: (HitDetail & { index: number }) | null = null; // full text of the s
 let messageCount = 0;  // messages in the chat being searched
 let hasChats = true;   // false = no Claude Code chats found at all
 let hotkey = 'Ctrl+Alt+F';
+
+// ---------- 2b. Loading screen ----------
+
+// Shown only when something takes longer than this, so quick work never makes it flash
+const LOADING_DELAY_MS = 200;
+let loadingJobs = 0; // how many slow things are running right now
+let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+
+// Start a job; returns the function that ends it. The screen hides when the last job ends.
+function beginLoading(text: string): () => void {
+  loadingJobs++;
+  if (loadingJobs === 1) {
+    clearTimeout(loadingTimer);
+    loadingTimer = setTimeout(() => {
+      loadingText.textContent = text;
+      loadingBox.hidden = false;
+    }, LOADING_DELAY_MS);
+  }
+  let ended = false;
+  return () => {
+    if (ended) return; // ending twice must not hide someone else's job
+    ended = true;
+    loadingJobs--;
+    if (loadingJobs === 0) {
+      clearTimeout(loadingTimer);
+      loadingBox.hidden = true;
+    }
+  };
+}
+
+async function withLoading<T>(text: string, work: () => Promise<T>): Promise<T> {
+  const end = beginLoading(text);
+  try {
+    return await work();
+  } finally {
+    end();
+  }
+}
 
 // ---------- 3. Building elements (safely, without innerHTML) ----------
 
@@ -113,11 +153,28 @@ function similarDivider(): HTMLLIElement {
 
 let shownDetail = ''; // which message the pane is showing, so it is only rebuilt when that changes
 
+// Moving match by match inside the open message (like VS Code's ↑ ↓)
+let paneHit = -1;            // which result the pane's matches belong to (-1 = none shown)
+let paneMatches: number[] = []; // the match numbers shown in the pane, in order
+let currentMatch = 0;        // position in paneMatches of the current match
+let startAtLast = false;     // came from the next message with ↑: start at this one's last match
+
+// Give the current match the strong highlight and scroll it to the middle of the pane
+function showCurrentMatch(): void {
+  for (const mark of detailPane.querySelectorAll('mark.current')) mark.classList.remove('current');
+  const marks = detailPane.querySelectorAll(`mark[data-match="${paneMatches[currentMatch]}"]`);
+  for (const mark of marks) mark.classList.add('current');
+  marks[0]?.scrollIntoView({ block: 'center' });
+  updateCounter();
+}
+
 function renderDetail(): void {
   if (current < 0) {
     detailPane.hidden = true; // nothing selected: the list gets the whole width
     detailPane.replaceChildren();
     shownDetail = '';
+    paneHit = -1;
+    paneMatches = [];
     return;
   }
   // Still loading the new message: keep the old one on screen instead of flashing "Loading…"
@@ -148,8 +205,13 @@ function renderDetail(): void {
   detailPane.hidden = false;
   detailPane.replaceChildren(head, body);
   detailPane.scrollTop = 0;
-  // Jump to the first match, in the middle of the pane
-  body.querySelector('mark')?.scrollIntoView({ block: 'center' });
+  // Start at the first match (or the last one when coming back with ↑). Like VS Code, the
+  // current match gets the strong highlight and the other matches a softer one.
+  paneHit = current;
+  paneMatches = [...new Set([...body.querySelectorAll<HTMLElement>('mark')].map((m) => Number(m.dataset.match)))];
+  currentMatch = startAtLast ? Math.max(0, paneMatches.length - 1) : 0;
+  startAtLast = false;
+  showCurrentMatch();
 }
 
 // What to show instead of results
@@ -212,9 +274,16 @@ function updateCounter(): void {
   else {
     const similar = hits.filter((h) => h.similar).length;
     const exact = hits.length - similar;
-    counter.textContent = similar === 0
-      ? `${current + 1} of ${hits.length} messages · ${totalMatches} matches`
-      : `${current + 1} of ${hits.length} · ${exact} exact · ${similar} similar`;
+    const hit = hits[current];
+    const extra = similar > 0 ? ` · ${similar} similar` : '';
+    if (hit.similar) {
+      counter.textContent = `Similar ${current + 1 - exact} of ${similar}${exact > 0 ? ` · ${exact} exact` : ''}`;
+    } else {
+      // "Match 5 of 12": matches in the messages before this one + where we are in this one
+      const before = hits.slice(0, current).reduce((sum, h) => sum + h.matchCount, 0);
+      const inThis = paneHit === current ? (paneMatches[currentMatch] ?? 0) : 0;
+      counter.textContent = `Match ${before + inThis + 1} of ${totalMatches} · message ${current + 1} of ${exact}${extra}`;
+    }
   }
 }
 
@@ -224,7 +293,7 @@ function updateCounter(): void {
 async function runSearch(keepSelection = false): Promise<void> {
   const thisSearch = ++searchCount;
   const selectedId = hits[current]?.id;
-  const result = await window.searcher.search(queryInput.value, options);
+  const result = await withLoading('Searching…', () => window.searcher.search(queryInput.value, options));
 
   // While we waited, the user may have typed more: ignore this outdated answer
   if (thisSearch !== searchCount) return;
@@ -268,17 +337,36 @@ function searchSoon(): void {
 
 // ---------- 6. Moving between results ----------
 
-function select(index: number): void {
+// fromBelow: arrived with ↑, so start at the message's last match
+function select(index: number, fromBelow = false): void {
   if (index === current) return;
+  startAtLast = fromBelow;
   current = index;
   render();
   void loadDetail();
 }
 
+// ↓ / Enter: the next match in this message, then the first match of the next message.
+// ↑ / Shift+Enter: the previous match in this message, then the last match of the previous one.
 function move(step: 1 | -1): void {
   if (hits.length === 0) return;
+  const shown = paneHit === current && paneMatches.length > 0; // this message's matches are on screen
+  const next = currentMatch + step;
+  if (shown && next >= 0 && next < paneMatches.length) {
+    currentMatch = next;
+    showCurrentMatch();
+    return;
+  }
+  if (hits.length === 1) {
+    // Only one message: wrap around inside it
+    if (shown) {
+      currentMatch = step === 1 ? 0 : paneMatches.length - 1;
+      showCurrentMatch();
+    }
+    return;
+  }
   // % wraps around: after the last result comes the first again
-  select((current + step + hits.length) % hits.length);
+  select((current + step + hits.length) % hits.length, step === -1);
 }
 
 // ---------- 7. Wiring up buttons and keys ----------
@@ -300,6 +388,17 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('.toggle')) {
     runSearch();
   });
 }
+
+// Clicking a highlighted word in the message makes it the current match
+detailPane.addEventListener('click', (e) => {
+  const mark = e.target instanceof HTMLElement ? e.target.closest<HTMLElement>('mark[data-match]') : null;
+  if (!mark || paneHit !== current) return;
+  const at = paneMatches.indexOf(Number(mark.dataset.match));
+  if (at >= 0) {
+    currentMatch = at;
+    showCurrentMatch();
+  }
+});
 
 byId('prev-btn').addEventListener('click', () => move(-1));
 byId('next-btn').addEventListener('click', () => move(1));
@@ -406,15 +505,19 @@ async function refreshProjects(): Promise<void> {
 }
 
 projectSelect.addEventListener('change', async () => {
-  await window.searcher.selectProject(projectSelect.value);
-  await refreshChatInfo();
+  await withLoading('Loading chats…', async () => {
+    await window.searcher.selectProject(projectSelect.value);
+    await refreshChatInfo();
+  });
   runSearch();
   queryInput.focus();
 });
 
 chatSelect.addEventListener('change', async () => {
-  await window.searcher.selectChat(chatSelect.value);
-  await refreshChatInfo();
+  await withLoading('Loading chat…', async () => {
+    await window.searcher.selectChat(chatSelect.value);
+    await refreshChatInfo();
+  });
   runSearch();
   queryInput.focus();
 });
@@ -441,9 +544,21 @@ initSettings(async () => {
 
 // Every time the window is shown (hotkey, tray, second launch):
 // show the latest chat info, select the old query so typing replaces it, and redo the search
+// The hotkey opened the window and main is picking the chat (slow for big chats)
+let endShowLoading: (() => void) | null = null;
+window.searcher.onLoading(() => {
+  endShowLoading?.();
+  endShowLoading = beginLoading('Loading chat…');
+});
+
 window.searcher.onWindowShown(async () => {
-  await refreshProjects();
-  await refreshChatInfo();
+  try {
+    await refreshProjects();
+    await refreshChatInfo();
+  } finally {
+    endShowLoading?.();
+    endShowLoading = null;
+  }
   if (isSettingsOpen()) return;
   queryInput.focus();
   queryInput.select();
@@ -456,7 +571,13 @@ window.searcher.onChatUpdated(async () => {
   runSearch(true);
 });
 
-await refreshProjects();
-await refreshChatInfo();
+// First start: the loading screen is already visible (from index.html) until the chats are read
+const endStartup = beginLoading('Loading chats…');
+try {
+  await refreshProjects();
+  await refreshChatInfo();
+} finally {
+  endStartup();
+}
 render();
 queryInput.focus();

@@ -87,6 +87,7 @@ declare global {
     updateSettings(patch: SettingsPatch): Promise<SettingsResult>;
     setRecordingHotkey(recording: boolean): void;
     hideWindow(): void;
+    onLoading(callback: () => void): void;      // main started loading a chat
     onWindowShown(callback: () => void): void;
     onChatUpdated(callback: () => void): void;
     onOpenSettings(callback: () => void): void;
