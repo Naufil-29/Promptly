@@ -1,17 +1,19 @@
-
-export {};
+import type { SearchOptions, SearchResult } from '../core/search.js';
 
 declare global {
-  // The shape of everything the preload hands to the page
-  interface SearcherAPI {
-    versions: {
-      node: string;
-      chrome: string;
-      electron: string;
-    };
+  interface ChatInfo {
+    title: string;
+    messageCount: number;
   }
 
-  // Tell TypeScript: window now has a `searcher` property
+  // Everything the preload hands to the page
+  interface SearcherAPI {
+    getChatInfo(): Promise<ChatInfo>;
+    search(query: string, options: SearchOptions): Promise<SearchResult>;
+    copyText(text: string): Promise<void>;
+    closeWindow(): void;
+  }
+
   interface Window {
     searcher: SearcherAPI;
   }

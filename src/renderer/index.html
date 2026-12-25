@@ -8,11 +8,36 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <main>
-    <h1>🔍 SearcheR</h1>
-    <p>Ctrl+F Search for your AI chats</p>
-    <p id="info" class="info">loading…</p>
-  </main>
+  <!-- Custom title bar: you drag the window by this -->
+  <header class="titlebar">
+    <span class="logo">🔍 SearcheR</span>
+    <span id="chat-title" class="chat-title"></span>
+    <button id="close-btn" class="icon-btn" title="Close (Esc)">✕</button>
+  </header>
+
+  <!-- Search box + Aa / ab / .* toggles -->
+  <div class="search-row">
+    <input id="query" type="text" placeholder="Search this chat…" spellcheck="false" />
+    <button class="toggle" data-option="matchCase" title="Match case">Aa</button>
+    <button class="toggle" data-option="wholeWord" title="Whole word">ab</button>
+    <button class="toggle" data-option="useRegex" title="Regular expression">.*</button>
+  </div>
+
+  <!-- Who said it + counter + previous / next -->
+  <div class="status-row">
+    <select id="role" title="Whose messages">
+      <option value="any">Everyone</option>
+      <option value="user">You</option>
+      <option value="assistant">AI</option>
+    </select>
+    <span id="counter" class="counter"></span>
+    <button id="prev-btn" class="icon-btn" title="Previous (Shift+Enter)">↑</button>
+    <button id="next-btn" class="icon-btn" title="Next (Enter)">↓</button>
+  </div>
+
+  <!-- Results get added here by renderer.ts -->
+  <ul id="results" class="results"></ul>
+
   <script type="module" src="renderer.js"></script>
 </body>
 </html>
