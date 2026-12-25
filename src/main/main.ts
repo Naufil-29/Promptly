@@ -245,8 +245,8 @@ function createWindow(): void {
   const saved = settings.bounds && isOnScreen(settings.bounds) ? settings.bounds : null;
 
   win = new BrowserWindow({
-    width: 440,
-    height: 560,
+    width: 900,            // wide: results on the left, the message on the right
+    height: 580,
     minWidth: 320,
     minHeight: 240,
     frame: false,          // no system title bar: we draw our own

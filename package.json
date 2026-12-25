@@ -8,7 +8,7 @@
     "build": "tsc && npm run copy",
     "start": "npm run build && electron .",
     "try:claude": "tsc && node dist/scripts/try-claude.js",
-    "test": "tsc && node --test dist/core/search.test.js dist/main/tracker.test.js dist/adapters/claude.test.js dist/renderer/accelerator.test.js",
+    "test": "tsc && node --test dist/core/search.test.js dist/main/tracker.test.js dist/adapters/claude.test.js dist/renderer/accelerator.test.js dist/renderer/markdown.test.js",
     "try:search": "tsc && node dist/scripts/try-search.js"
   },
   "keywords": [],

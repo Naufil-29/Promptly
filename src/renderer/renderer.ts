@@ -1,5 +1,6 @@
 import type { MatchRange, SearchOptions } from '../core/search.js';
 import { closeSettings, initSettings, isSettingsOpen, openSettings } from './settings-panel.js';
+import { plainSnippet, renderMarkdown } from './markdown.js';
 
 // ---------- 1. Grab the elements from index.html ----------
 
@@ -13,6 +14,7 @@ const queryInput = byId<HTMLInputElement>('query');
 const roleSelect = byId<HTMLSelectElement>('role');
 const counter = byId('counter');
 const resultsList = byId<HTMLUListElement>('results');
+const detailPane = byId('detail');
 const projectName = byId('project-name');
 const chatSelect = byId<HTMLSelectElement>('chat-select');
 const hookBanner = byId('hook-banner');
@@ -78,29 +80,52 @@ function renderResult(hit: HitSummary, index: number): HTMLLIElement {
   if (hit.chatTitle) who.prepend(el('span', 'chat-label', hit.chatTitle));
   const meta = el('div', 'meta', who, el('span', '', formatTime(hit.time)));
 
-  const snippet = el('div', 'snippet', highlight(hit.snippet.text, hit.snippet.highlights));
+  const plain = plainSnippet(hit.snippet.text, hit.snippet.highlights);
+  const snippet = el('div', 'snippet', highlight(plain.text, plain.ranges));
   li.append(meta, snippet);
-
-  // The selected result also shows the full message + a copy button
-  if (index === current) {
-    const loaded = detail?.index === index ? detail : null;
-    const full = el('div', loaded ? 'full' : 'full loading');
-    full.append(loaded ? highlight(loaded.text, loaded.ranges) : 'Loading…');
-    full.addEventListener('click', (e) => e.stopPropagation()); // let the user select text
-
-    const copyBtn = el('button', 'copy-btn', 'Copy message');
-    copyBtn.disabled = !loaded;
-    copyBtn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (!loaded) return;
-      await window.searcher.copyText(loaded.text);
-      copyBtn.textContent = 'Copied ✓';
-      setTimeout(() => (copyBtn.textContent = 'Copy message'), 1200);
-    });
-
-    li.append(full, copyBtn);
-  }
   return li;
+}
+
+// ---------- 4b. The message pane: the selected message, drawn like the chat ----------
+
+let shownDetail = ''; // which message the pane is showing, so it is only rebuilt when that changes
+
+function renderDetail(): void {
+  if (current < 0) {
+    detailPane.hidden = true; // nothing selected: the list gets the whole width
+    detailPane.replaceChildren();
+    shownDetail = '';
+    return;
+  }
+  // Still loading the new message: keep the old one on screen instead of flashing "Loading…"
+  if (detail?.index !== current) return;
+
+  const hit = hits[current];
+  const message = detail;
+  // Same message, same search, same text: keep it as it is, with your scroll position
+  // (new messages arriving in the chat redo the search, but must not make you lose your place)
+  const key = [hit.id, queryInput.value, JSON.stringify(options), message.text.length].join('|');
+  if (key === shownDetail) return;
+  shownDetail = key;
+  const who = el('span', 'detail-who', hit.role === 'user' ? '🧑 You' : '🤖 AI');
+  if (hit.chatTitle) who.prepend(el('span', 'chat-label', hit.chatTitle));
+
+  const copyBtn = el('button', 'copy-btn', 'Copy message');
+  copyBtn.addEventListener('click', async () => {
+    await window.searcher.copyText(message.text);
+    copyBtn.textContent = 'Copied ✓';
+    setTimeout(() => (copyBtn.textContent = 'Copy message'), 1200);
+  });
+
+  const head = el('div', 'detail-head', who, el('span', 'detail-time', formatTime(hit.time)), copyBtn);
+  const body = renderMarkdown(message.text, message.ranges, { onCopy: (text) => window.searcher.copyText(text) });
+  body.classList.add(hit.role === 'user' ? 'from-user' : 'from-ai');
+
+  detailPane.hidden = false;
+  detailPane.replaceChildren(head, body);
+  detailPane.scrollTop = 0;
+  // Jump to the first match, in the middle of the pane
+  body.querySelector('mark')?.scrollIntoView({ block: 'center' });
 }
 
 // What to show instead of results
@@ -144,11 +169,10 @@ function render(): void {
   if (empty) rows.push(empty);
   resultsList.replaceChildren(...rows);
 
-  // Scroll the selected result into view, and its first match inside the full message
-  const selected = resultsList.querySelector('.selected');
-  selected?.scrollIntoView({ block: 'nearest' });
-  selected?.querySelector('.full mark')?.scrollIntoView({ block: 'nearest' });
+  // Keep the selected result in view
+  resultsList.querySelector('.selected')?.scrollIntoView({ block: 'nearest' });
 
+  renderDetail();
   updateCounter();
 }
 

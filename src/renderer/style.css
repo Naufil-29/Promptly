@@ -15,6 +15,7 @@
   --hover-soft: #ffffff08;
   --mark: #f5c518;
   --error: #ef4444;
+  --code-bg: #181818;
 }
 
 /* Light theme. The theme setting (System / Dark / Light) is applied by the main
@@ -34,6 +35,7 @@
     --hover-soft: #00000008;
     --mark: #ffd54a;
     --error: #dc2626;
+    --code-bg: #f7f7f7;
   }
 }
 
@@ -149,7 +151,25 @@ select {
 .counter { flex: 1; color: var(--muted); font-size: 12px; padding-left: 4px; }
 
 /* ----- Results ----- */
-.results { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+/* Results on the left, the selected message on the right */
+.panes { flex: 1; min-height: 0; display: flex; }
+.results { flex: 1; min-width: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
+.panes:has(.detail:not([hidden])) .results {
+  flex: 0 0 clamp(230px, 34%, 340px);
+  border-right: 1px solid var(--border);
+}
+.detail { flex: 1; min-width: 0; overflow-y: auto; padding: 0 16px 16px; }
+.detail[hidden] { display: none; }
+
+/* Narrow window: list on top, message below */
+@media (max-width: 520px) {
+  .panes { flex-direction: column; }
+  .panes:has(.detail:not([hidden])) .results {
+    flex: 0 0 38%;
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+  }
+}
 .result {
   padding: 8px 12px;
   border-bottom: 1px solid var(--divider);
@@ -161,22 +181,72 @@ select {
 .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
 .snippet { line-height: 1.4; word-break: break-word; }
 
-/* Full message, shown under the selected result */
-.full {
-  margin-top: 8px;
-  padding: 8px;
-  max-height: 260px;
-  overflow-y: auto;
-  background: var(--panel);
-  border-radius: 4px;
-  white-space: pre-wrap;        /* keep the message's line breaks */
-  word-break: break-word;
-  line-height: 1.45;
-  cursor: text;
-  user-select: text;
+/* Top of the message pane: who, when, copy. Stays visible while you scroll. */
+.detail-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 0;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 11px;
 }
-.full.loading { color: var(--muted); }
-.copy-btn { margin-top: 6px; padding: 3px 10px; border-color: var(--border); font-size: 12px; }
+.detail-who { color: var(--text); font-weight: 600; }
+.detail-time { flex: 1; }
+.copy-btn { padding: 2px 10px; border-color: var(--border); font-size: 11px; }
+
+/* ----- The message, drawn like the chat (markdown.ts) ----- */
+.md { line-height: 1.55; word-break: break-word; user-select: text; cursor: text; }
+.md > * { margin: 0 0 10px; }
+.md > :last-child { margin-bottom: 0; }
+.md p { white-space: pre-wrap; }            /* keep the message's own line breaks */
+.md.from-user {                              /* your prompts sit in a soft box, like in the chat */
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+.md h1, .md h2, .md h3, .md h4 { margin: 16px 0 6px; line-height: 1.3; }
+.md h1 { font-size: 17px; }
+.md h2 { font-size: 15px; }
+.md h3, .md h4 { font-size: 13px; }
+.md > h1:first-child, .md > h2:first-child, .md > h3:first-child { margin-top: 2px; }
+.md strong { font-weight: 600; }
+.md-link { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+.md hr { border: 0; border-top: 1px solid var(--border); }
+.md blockquote { padding-left: 10px; border-left: 3px solid var(--border); color: var(--muted); }
+
+/* Lists: a bullet or number, then the text */
+.md-li { display: flex; gap: 6px; margin-bottom: 3px; }
+.md-li + :not(.md-li) { margin-top: 8px; }
+.md-bullet { flex: none; min-width: 12px; color: var(--muted); text-align: right; }
+.md-li-text { flex: 1; min-width: 0; white-space: pre-wrap; }
+
+/* Code: `inline` and the boxed blocks, like Claude Code's command boxes */
+.md code, .md pre { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+.md-inline-code { padding: 1px 5px; border-radius: 4px; background: var(--hover); }
+.md-code { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; background: var(--code-bg); }
+.md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 4px 2px 10px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+.md-copy { padding: 1px 8px; font-size: 11px; color: var(--muted); }
+.md-copy:hover { color: var(--text); }
+.md-code pre { margin: 0; padding: 8px 12px; overflow-x: auto; line-height: 1.5; white-space: pre; }
+
+/* Tables: rows and columns with thin lines; wide tables scroll sideways */
+.md-table-wrap { overflow-x: auto; }
+.md table { border-collapse: collapse; font-size: 12px; }
+.md th, .md td { padding: 5px 10px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+.md th { background: var(--panel); font-weight: 600; white-space: nowrap; }
+.md tbody tr:nth-child(even) { background: var(--hover-soft); }
 
 mark { background: var(--mark); color: #000; border-radius: 2px; }
 

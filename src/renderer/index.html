@@ -46,8 +46,11 @@
       <button id="next-btn" class="icon-btn" title="Next (Enter)">↓</button>
     </div>
 
-    <!-- Results get added here by renderer.ts -->
-    <ul id="results" class="results"></ul>
+    <!-- Left: the list of results. Right: the selected message, drawn like the chat. -->
+    <div class="panes">
+      <ul id="results" class="results"></ul>
+      <article id="detail" class="detail" hidden></article>
+    </div>
   </div>
 
   <!-- ===== Settings view (Part 8) ===== -->
