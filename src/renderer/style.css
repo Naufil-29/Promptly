@@ -32,15 +32,38 @@ body {
   user-select: none;
 }
 .titlebar button { -webkit-app-region: no-drag; } /* buttons must stay clickable */
+.titlebar select { -webkit-app-region: no-drag; }
 .logo { font-weight: 600; }
-.chat-title {
-  flex: 1;
-  color: var(--muted);
-  font-size: 12px;
+.project-name {
+  font-weight: 600;
+  max-width: 35%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.chat-select {
+  flex: 1;
+  min-width: 0;            /* allow it to shrink in a narrow window */
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+}
+
+/* ----- "Connect Claude Code" banner ----- */
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  background: #3b82f61f;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.banner[hidden] { display: none; }
+.banner span { flex: 1; }
+.banner-btn { padding: 3px 10px; border-color: var(--accent); white-space: nowrap; }
+.chat-label { color: var(--accent); margin-right: 6px; }
 
 /* ----- Buttons ----- */
 button {

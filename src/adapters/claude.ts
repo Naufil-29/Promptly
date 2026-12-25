@@ -106,8 +106,12 @@ async function readTitle(filePath: string): Promise<string> {
   let firstPrompt = '';
   await eachLine(filePath, (line) => {
     if (line.includes('"ai-title"')) {
-      const raw = JSON.parse(line) as RawLine;
-      if (raw.type === 'ai-title' && raw.aiTitle) aiTitle = raw.aiTitle; // keep the latest
+      try {
+        const raw = JSON.parse(line) as RawLine;
+        if (raw.type === 'ai-title' && raw.aiTitle) aiTitle = raw.aiTitle; // keep the latest
+      } catch {
+        // half-written line (the file is being written right now): skip it
+      }
     } else if (firstPrompt === '') {
       const msg = parseLine(line);
       if (msg?.role === 'user') firstPrompt = msg.text.slice(0, 60);
@@ -116,11 +120,25 @@ async function readTitle(filePath: string): Promise<string> {
   return aiTitle || firstPrompt || 'Untitled chat';
 }
 
-export async function listChats(projectPath: string): Promise<ChatSession[]> {
-  const dir = await findProjectDir(projectPath);
-  if (!dir) return [];
+// Reading a title means reading the whole file, so remember it until the file changes
+const titleCache = new Map<string, { mtimeMs: number; title: string }>();
 
-  const files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.jsonl'));
+async function cachedTitle(filePath: string, mtimeMs: number): Promise<string> {
+  const cached = titleCache.get(filePath);
+  if (cached && cached.mtimeMs === mtimeMs) return cached.title;
+  const title = await readTitle(filePath);
+  titleCache.set(filePath, { mtimeMs, title });
+  return title;
+}
+
+// All chats in one ~/.claude/projects/<folder>, newest first
+export async function listChatsInDir(dir: string): Promise<ChatSession[]> {
+  let files: string[];
+  try {
+    files = (await fsp.readdir(dir)).filter((f) => f.endsWith('.jsonl'));
+  } catch {
+    return []; // folder was deleted or can't be read
+  }
 
   const sessions = await Promise.all(
     files.map(async (file): Promise<ChatSession> => {
@@ -128,13 +146,113 @@ export async function listChats(projectPath: string): Promise<ChatSession[]> {
       const stats = await fsp.stat(filePath);
       return {
         id: path.basename(file, '.jsonl'),
-        title: await readTitle(filePath),
+        title: await cachedTitle(filePath, stats.mtimeMs),
         filePath,
         updatedAt: stats.mtime,
       };
     }),
   );
 
-  // newest first
   return sessions.sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
+}
+
+export async function listChats(projectPath: string): Promise<ChatSession[]> {
+  const dir = await findProjectDir(projectPath);
+  return dir ? listChatsInDir(dir) : [];
+}
+
+// ---------- 6. All project folders, with when each was last active ----------
+
+export interface ProjectDir {
+  dir: string;      // full path of the folder in ~/.claude/projects
+  name: string;     // folder name, e.g. "c--Users-NAUFIL-Desktop-code-SearcheR"
+  lastActive: number; // newest chat file's modified time (ms), 0 if no chats
+}
+
+export async function listProjectDirs(): Promise<ProjectDir[]> {
+  let entries: fs.Dirent[];
+  try {
+    entries = await fsp.readdir(CLAUDE_PROJECTS_DIR, { withFileTypes: true });
+  } catch {
+    return []; // Claude Code never ran on this computer
+  }
+
+  return Promise.all(
+    entries
+      .filter((e) => e.isDirectory())
+      .map(async (e): Promise<ProjectDir> => {
+        const dir = path.join(CLAUDE_PROJECTS_DIR, e.name);
+        let lastActive = 0;
+        try {
+          for (const file of await fsp.readdir(dir)) {
+            if (!file.endsWith('.jsonl')) continue;
+            const { mtimeMs } = await fsp.stat(path.join(dir, file));
+            lastActive = Math.max(lastActive, mtimeMs);
+          }
+        } catch {
+          // unreadable folder: treat as inactive
+        }
+        return { dir, name: e.name, lastActive };
+      }),
+  );
+}
+
+// ---------- 7. Reading a chat file bit by bit, as it grows ----------
+
+// Keeps a chat's messages in memory and reads only the NEW part of the file each time
+export class ChatFile {
+  readonly messages: ChatMessage[] = [];
+  cwd = '';                         // the project folder the chat ran in
+  private offset = 0;               // how many bytes we've read so far
+  private leftover = Buffer.alloc(0); // an unfinished last line, kept for next time
+
+  constructor(readonly filePath: string) {}
+
+  // Reads whatever was added since last time. Returns how many new messages it found.
+  async readNew(): Promise<number> {
+    const handle = await fsp.open(this.filePath, 'r');
+    try {
+      const { size } = await handle.stat();
+
+      // File got smaller: it was rewritten, so start over
+      if (size < this.offset) {
+        this.messages.length = 0;
+        this.offset = 0;
+        this.leftover = Buffer.alloc(0);
+      }
+      if (size === this.offset) return 0;
+
+      const chunk = Buffer.alloc(size - this.offset);
+      await handle.read(chunk, 0, chunk.length, this.offset);
+      this.offset = size;
+
+      // Only use complete lines. The part after the last "\n" may still be being written.
+      const data = Buffer.concat([this.leftover, chunk]);
+      const lastNewline = data.lastIndexOf(0x0a); // 0x0a = "\n"
+      if (lastNewline === -1) {
+        this.leftover = data;
+        return 0;
+      }
+      this.leftover = data.subarray(lastNewline + 1);
+
+      const before = this.messages.length;
+      for (const line of data.subarray(0, lastNewline).toString('utf8').split('\n')) {
+        if (this.cwd === '') this.cwd = readCwd(line);
+        const msg = parseLine(line);
+        if (msg) this.messages.push(msg);
+      }
+      return this.messages.length - before;
+    } finally {
+      await handle.close();
+    }
+  }
+}
+
+function readCwd(line: string): string {
+  try {
+    const raw = JSON.parse(line) as { cwd?: unknown };
+    return typeof raw.cwd === 'string' ? raw.cwd : '';
+  } catch {
+    return '';
+  }
 }

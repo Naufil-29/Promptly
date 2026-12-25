@@ -10,10 +10,18 @@
 <body>
   <!-- Custom title bar: you drag the window by this -->
   <header class="titlebar">
-    <span class="logo">🔍 SearcheR</span>
-    <span id="chat-title" class="chat-title"></span>
+    <span class="logo" title="SearcheR">🔍</span>
+    <span id="project-name" class="project-name"></span>
+    <!-- Which chat to search: filled in by renderer.ts -->
+    <select id="chat-select" class="chat-select" title="Which chat to search"></select>
     <button id="close-btn" class="icon-btn" title="Hide (Esc)">✕</button>
   </header>
+
+  <!-- Shown until the Claude Code hook is connected -->
+  <div id="hook-banner" class="banner" hidden>
+    <span id="hook-banner-text">Connect Claude Code so SearcheR always opens the chat you're typing in.</span>
+    <button id="hook-connect" class="banner-btn">Connect</button>
+  </div>
 
   <!-- Search box + Aa / ab / .* toggles -->
   <div class="search-row">

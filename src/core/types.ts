@@ -4,6 +4,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   time: string; // ISO date, e.g. "2026-12-24T12:55:17.418Z"
+  chatTitle?: string; // only set when searching all chats at once
 }
 
 // One conversation (one file)
