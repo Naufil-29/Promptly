@@ -1,20 +1,35 @@
-import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, Tray } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  clipboard,
+  dialog,
+  globalShortcut,
+  ipcMain,
+  Menu,
+  nativeTheme,
+  screen,
+  Tray,
+} from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { search, type SearchOptions } from '../core/search.js';
+import { search, type SearchHit, type SearchOptions } from '../core/search.js';
 import { ALL_CHATS, ChatState } from './chat-state.js';
 import { getFocusedWindowTitle } from './focused-window.js';
 import { installHook, isHookInstalled, SEARCHER_DIR, uninstallHook } from './hook-installer.js';
+import { isTheme, loadSettings, saveSettings, type Settings, type Theme, type WindowBounds } from './settings.js';
 import { pickChat } from './tracker.js';
 
-// Global hotkey. Not Ctrl+Shift+F: VS Code already uses that for "Search in files",
-// and a global shortcut would steal it from VS Code. (Part 8 makes this configurable.)
-const HOTKEY = 'CommandOrControl+Alt+F';
 const HOOK_SOURCE = path.join(import.meta.dirname, '../hooks/claude-hook.cjs');
 
+let settings: Settings; // loaded at startup (Part 8)
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null; // kept in a variable so it isn't garbage-collected (the icon would vanish)
 let isQuitting = false;
+
+// "CommandOrControl+Alt+F" → "Ctrl+Alt+F"
+function hotkeyLabel(accelerator = settings.hotkey): string {
+  return accelerator.replace('CommandOrControl', 'Ctrl').replace('Super', 'Win');
+}
 
 // ---------- Which chat we're searching (Part 6) ----------
 
@@ -46,9 +61,9 @@ function notifyChatUpdated(): void {
 // The hook rewrote ~/.searcher/active.json: you typed in (or opened) a chat.
 // While the window is open, follow it, unless you picked a chat by hand.
 function watchActiveFile(): void {
-  fs.mkdirSync(SEARCHER_DIR, { recursive: true });
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    fs.mkdirSync(SEARCHER_DIR, { recursive: true });
     fs.watch(SEARCHER_DIR, (_event, filename) => {
       if (filename?.toString() !== 'active.json') return;
       clearTimeout(timer);
@@ -69,7 +84,39 @@ function chatInfo(): ChatInfo {
     selectedId: chat.selectedId,
     reason: chat.reason,
     messageCount: chat.messages.length,
-    hookInstalled: hookInstalled,
+    hookInstalled,
+    hotkeyLabel: hotkeyLabel(),
+  };
+}
+
+// ---------- Search (Part 8: send summaries, full text only on request) ----------
+
+// The page only needs a short summary of each hit. Sending every full message
+// (and every match position) for a common word like "the" in a huge chat
+// meant tens of MB per key press, and froze the page.
+let lastHits: SearchHit[] = [];
+let lastSearchId = 0;
+
+function runSearch(query: string, options: SearchOptions): SearchSummary {
+  const id = ++lastSearchId;
+  const result = search(chat.messages, query, options);
+  if (!result.ok) {
+    lastHits = [];
+    return { ok: false, error: result.error, searchId: id };
+  }
+  lastHits = result.hits;
+  return {
+    ok: true,
+    searchId: id,
+    totalMatches: result.totalMatches,
+    hits: result.hits.map((hit) => ({
+      id: hit.message.id,
+      role: hit.message.role,
+      time: hit.message.time,
+      chatTitle: hit.message.chatTitle,
+      snippet: hit.snippet,
+      matchCount: hit.ranges.length,
+    })),
   };
 }
 
@@ -90,6 +137,62 @@ async function setHook(enabled: boolean): Promise<string | null> {
   }
 }
 
+// ---------- Settings (Part 8) ----------
+
+let hotkeyError: string | null = null; // shown in the settings panel when the hotkey isn't working
+
+function settingsView(): SettingsView {
+  return {
+    hotkey: settings.hotkey,
+    hotkeyLabel: hotkeyLabel(),
+    hotkeyError,
+    theme: settings.theme,
+    startAtLogin: app.getLoginItemSettings().openAtLogin,
+    startAtLoginAvailable: app.isPackaged,
+    hookInstalled,
+  };
+}
+
+function setTheme(theme: Theme): void {
+  settings.theme = theme;
+  // The page's CSS follows this through `prefers-color-scheme`
+  nativeTheme.themeSource = theme;
+  win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff');
+}
+
+function setStartAtLogin(enabled: boolean): void {
+  // Only works for the installed app: in development, Windows would start
+  // a bare Electron instead of SearcheR. (Part 9 builds the installer.)
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
+}
+
+function registerSettingsIpc(): void {
+  ipcMain.handle('settings:get', () => settingsView());
+
+  ipcMain.handle('settings:set', async (_event, patch: unknown): Promise<SettingsResult> => {
+    if (typeof patch !== 'object' || patch === null) {
+      return { error: 'Bad request', settings: settingsView() };
+    }
+    const p = patch as Record<string, unknown>;
+    let error: string | null = null;
+
+    if (typeof p.hotkey === 'string') error = changeHotkey(p.hotkey);
+    if (isTheme(p.theme)) setTheme(p.theme);
+    if (typeof p.startAtLogin === 'boolean') setStartAtLogin(p.startAtLogin);
+    if (typeof p.hookInstalled === 'boolean') error = (await setHook(p.hookInstalled)) ?? error;
+
+    saveSettings(settings);
+    updateTrayMenu();
+    return { error, settings: settingsView() };
+  });
+
+  // While the user records a new shortcut, the current one must not fire (it would hide the window)
+  ipcMain.on('hotkey:recording', (_event, recording: unknown) => {
+    if (recording === true) globalShortcut.unregisterAll();
+    else registerHotkey();
+  });
+}
+
 // ---------- IPC: requests coming from the page ----------
 
 function registerIpc(): void {
@@ -101,12 +204,19 @@ function registerIpc(): void {
     await chat.open(chat.projectDir, id, 'manual');
   });
 
-  ipcMain.handle('search', (_event, query: unknown, options: unknown) => {
+  ipcMain.handle('search', (_event, query: unknown, options: unknown): SearchSummary => {
     // Never trust data from the page: check it first
     if (typeof query !== 'string' || typeof options !== 'object' || options === null) {
-      return { ok: false, error: 'Bad request' };
+      return { ok: false, error: 'Bad request', searchId: 0 };
     }
-    return search(chat.messages, query, options as SearchOptions);
+    return runSearch(query, options as SearchOptions);
+  });
+
+  // The full text of one hit, when the user selects it
+  ipcMain.handle('search:detail', (_event, searchId: unknown, index: unknown): HitDetail | null => {
+    if (searchId !== lastSearchId || typeof index !== 'number') return null; // an old search
+    const hit = lastHits[index];
+    return hit ? { text: hit.message.text, ranges: hit.ranges } : null;
   });
 
   ipcMain.handle('clipboard:write', async (_event, text: unknown) => {
@@ -116,11 +226,24 @@ function registerIpc(): void {
   ipcMain.handle('hook:install', () => setHook(true));
 
   ipcMain.on('window:hide', () => hideWindow());
+
+  registerSettingsIpc();
 }
 
 // ---------- The window: created once, then only shown and hidden ----------
 
+// A saved position is only used if it's still on a connected screen
+// (the user may have unplugged the monitor it was on)
+function isOnScreen(bounds: WindowBounds): boolean {
+  return screen.getAllDisplays().some(({ workArea: a }) =>
+    bounds.x < a.x + a.width && bounds.x + bounds.width > a.x &&
+    bounds.y < a.y + a.height && bounds.y + 40 > a.y, // the title bar must be reachable
+  );
+}
+
 function createWindow(): void {
+  const saved = settings.bounds && isOnScreen(settings.bounds) ? settings.bounds : null;
+
   win = new BrowserWindow({
     width: 440,
     height: 560,
@@ -129,18 +252,40 @@ function createWindow(): void {
     frame: false,          // no system title bar: we draw our own
     alwaysOnTop: true,     // float above VS Code
     skipTaskbar: true,     // lives in the tray, not the taskbar
-    backgroundColor: '#1e1e1e',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
     show: false,           // show only when ready, to avoid a white flash
     webPreferences: {
       preload: path.join(import.meta.dirname, 'preload.cjs'),
     },
   });
 
+  // Put it back where it was
+  if (saved) win.setContentBounds(saved);
+
   // Started by "Start at login"? Stay hidden until the hotkey is pressed.
   const startHidden = process.argv.includes('--hidden');
   win.once('ready-to-show', () => {
     if (!startHidden) showWindow(lastFocusedTitle);
   });
+
+  // Remember where the window is, a moment after the user stops moving/resizing it.
+  // Changes of 1–2 px are ignored: on scaled displays (e.g. 125%) Windows rounds the size
+  // a little differently each time, and saving that made the window grow on every start.
+  let saveTimer: ReturnType<typeof setTimeout> | undefined;
+  const near = (a: WindowBounds, b: WindowBounds): boolean =>
+    (['x', 'y', 'width', 'height'] as const).every((k) => Math.abs(a[k] - b[k]) <= 2);
+  const rememberBounds = (): void => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      if (!win) return;
+      const now = win.getContentBounds();
+      if (settings.bounds && near(now, settings.bounds)) return; // only rounding, not a real move
+      settings.bounds = now;
+      saveSettings(settings);
+    }, 400);
+  };
+  win.on('moved', rememberBounds);
+  win.on('resized', rememberBounds);
 
   // Alt+F4 or the system closing the window: hide instead, so it reopens instantly.
   // Only a real quit (tray menu → Quit) lets it close.
@@ -168,6 +313,11 @@ function hideWindow(): void {
   win?.hide();
 }
 
+async function openSettings(): Promise<void> {
+  await showWindow(null);
+  win?.webContents.send('settings:open');
+}
+
 // The window the user is in, ignoring SearcheR's own window
 function userWindowTitle(): string | null {
   const title = getFocusedWindowTitle();
@@ -187,12 +337,33 @@ function toggleWindow(): void {
 
 // ---------- Global hotkey ----------
 
-function registerHotkey(): void {
-  const ok = globalShortcut.register(HOTKEY, toggleWindow);
-  if (!ok) {
-    // Another app already owns this key combination
-    console.warn(`SearcheR: could not register ${HOTKEY}, it's used by another app.`);
+function tryRegister(accelerator: string): boolean {
+  try {
+    return globalShortcut.register(accelerator, toggleWindow);
+  } catch {
+    return false; // not a valid shortcut
   }
+}
+
+// (Re-)register the saved hotkey
+function registerHotkey(): void {
+  globalShortcut.unregisterAll();
+  hotkeyError = tryRegister(settings.hotkey)
+    ? null
+    : `${hotkeyLabel()} is already used by another app. Pick a different shortcut.`;
+}
+
+// Switch to a new hotkey. If it can't be registered, keep the old one.
+function changeHotkey(accelerator: string): string | null {
+  globalShortcut.unregisterAll();
+  if (tryRegister(accelerator)) {
+    settings.hotkey = accelerator;
+    hotkeyError = null;
+    tray?.setToolTip(`SearcheR (${hotkeyLabel()})`);
+    return null;
+  }
+  registerHotkey(); // put the old one back
+  return `${hotkeyLabel(accelerator)} couldn't be used: another app already has it.`;
 }
 
 // ---------- Tray icon ----------
@@ -200,7 +371,7 @@ function registerHotkey(): void {
 function createTray(): void {
   // Electron picks tray@2x.png automatically on high-DPI screens
   tray = new Tray(path.join(import.meta.dirname, '../../assets/tray.png'));
-  tray.setToolTip(`SearcheR (${HOTKEY.replace('CommandOrControl', 'Ctrl')})`);
+  tray.setToolTip(`SearcheR (${hotkeyLabel()})`);
   tray.on('click', toggleWindow);
   updateTrayMenu();
 }
@@ -209,7 +380,8 @@ function updateTrayMenu(): void {
   if (!tray) return;
 
   const menu = Menu.buildFromTemplate([
-    { label: 'Open SearcheR', accelerator: HOTKEY, click: () => showWindow(null) },
+    { label: 'Open SearcheR', accelerator: settings.hotkey, click: () => showWindow(null) },
+    { label: 'Settings…', click: () => openSettings() },
     { type: 'separator' },
     {
       label: 'Track active Claude Code chat',
@@ -229,15 +401,11 @@ function updateTrayMenu(): void {
       },
     },
     {
-      // Only works for the installed app: in development, Windows would start
-      // a bare Electron instead of SearcheR. (Part 9 builds the installer.)
       label: app.isPackaged ? 'Start at login' : 'Start at login (after install)',
       type: 'checkbox',
       enabled: app.isPackaged,
       checked: app.getLoginItemSettings().openAtLogin,
-      click: (item) => {
-        app.setLoginItemSettings({ openAtLogin: item.checked, args: ['--hidden'] });
-      },
+      click: (item) => setStartAtLogin(item.checked),
     },
     { type: 'separator' },
     { label: 'Quit SearcheR', click: () => app.quit() },
@@ -257,6 +425,9 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     // Whatever was focused when SearcheR started (usually the editor you ran it from)
     lastFocusedTitle = userWindowTitle();
+
+    settings = loadSettings();
+    nativeTheme.themeSource = settings.theme;
     hookInstalled = await isHookInstalled();
 
     registerIpc();
@@ -265,6 +436,7 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     createTray();
     registerHotkey();
+    if (hotkeyError) console.warn(`SearcheR: ${hotkeyError}`);
   });
 
   app.on('before-quit', () => {

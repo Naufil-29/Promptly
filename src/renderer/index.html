@@ -14,37 +14,85 @@
     <span id="project-name" class="project-name"></span>
     <!-- Which chat to search: filled in by renderer.ts -->
     <select id="chat-select" class="chat-select" title="Which chat to search"></select>
+    <button id="settings-btn" class="icon-btn" title="Settings">⚙</button>
     <button id="close-btn" class="icon-btn" title="Hide (Esc)">✕</button>
   </header>
 
-  <!-- Shown until the Claude Code hook is connected -->
-  <div id="hook-banner" class="banner" hidden>
-    <span id="hook-banner-text">Connect Claude Code so SearcheR always opens the chat you're typing in.</span>
-    <button id="hook-connect" class="banner-btn">Connect</button>
+  <!-- ===== Search view ===== -->
+  <div id="search-view" class="view">
+    <!-- Shown until the Claude Code hook is connected -->
+    <div id="hook-banner" class="banner" hidden>
+      <span id="hook-banner-text">Connect Claude Code so SearcheR always opens the chat you're typing in.</span>
+      <button id="hook-connect" class="banner-btn">Connect</button>
+    </div>
+
+    <!-- Search box + Aa / ab / .* toggles -->
+    <div class="search-row">
+      <input id="query" type="text" placeholder="Search this chat…" spellcheck="false" />
+      <button class="toggle" data-option="matchCase" title="Match case">Aa</button>
+      <button class="toggle" data-option="wholeWord" title="Whole word">ab</button>
+      <button class="toggle" data-option="useRegex" title="Regular expression">.*</button>
+    </div>
+
+    <!-- Who said it + counter + previous / next -->
+    <div class="status-row">
+      <select id="role" title="Whose messages">
+        <option value="any">Everyone</option>
+        <option value="user">You</option>
+        <option value="assistant">AI</option>
+      </select>
+      <span id="counter" class="counter"></span>
+      <button id="prev-btn" class="icon-btn" title="Previous (Shift+Enter)">↑</button>
+      <button id="next-btn" class="icon-btn" title="Next (Enter)">↓</button>
+    </div>
+
+    <!-- Results get added here by renderer.ts -->
+    <ul id="results" class="results"></ul>
   </div>
 
-  <!-- Search box + Aa / ab / .* toggles -->
-  <div class="search-row">
-    <input id="query" type="text" placeholder="Search this chat…" spellcheck="false" />
-    <button class="toggle" data-option="matchCase" title="Match case">Aa</button>
-    <button class="toggle" data-option="wholeWord" title="Whole word">ab</button>
-    <button class="toggle" data-option="useRegex" title="Regular expression">.*</button>
-  </div>
+  <!-- ===== Settings view (Part 8) ===== -->
+  <section id="settings-view" class="view settings" hidden>
+    <h2>Settings</h2>
 
-  <!-- Who said it + counter + previous / next -->
-  <div class="status-row">
-    <select id="role" title="Whose messages">
-      <option value="any">Everyone</option>
-      <option value="user">You</option>
-      <option value="assistant">AI</option>
-    </select>
-    <span id="counter" class="counter"></span>
-    <button id="prev-btn" class="icon-btn" title="Previous (Shift+Enter)">↑</button>
-    <button id="next-btn" class="icon-btn" title="Next (Enter)">↓</button>
-  </div>
+    <div class="setting">
+      <div class="setting-text">
+        <label for="hotkey-btn">Shortcut to open SearcheR</label>
+        <p class="hint">Click, then press the new keys. Avoid shortcuts your editor uses, like Ctrl+Shift+F in VS Code.</p>
+        <p id="hotkey-error" class="error-text" hidden></p>
+      </div>
+      <button id="hotkey-btn" class="hotkey-btn"></button>
+    </div>
 
-  <!-- Results get added here by renderer.ts -->
-  <ul id="results" class="results"></ul>
+    <div class="setting">
+      <div class="setting-text">
+        <label for="theme-select">Theme</label>
+      </div>
+      <select id="theme-select">
+        <option value="system">Same as Windows</option>
+        <option value="dark">Dark</option>
+        <option value="light">Light</option>
+      </select>
+    </div>
+
+    <div class="setting">
+      <div class="setting-text">
+        <label for="hook-toggle">Track the active Claude Code chat</label>
+        <p class="hint">Opens the chat you last typed in. Restart open Claude Code chats after turning this on.</p>
+      </div>
+      <input id="hook-toggle" type="checkbox" class="switch" />
+    </div>
+
+    <div class="setting">
+      <div class="setting-text">
+        <label for="login-toggle">Start SearcheR when Windows starts</label>
+        <p id="login-hint" class="hint"></p>
+      </div>
+      <input id="login-toggle" type="checkbox" class="switch" />
+    </div>
+
+    <p id="settings-error" class="error-text" hidden></p>
+    <button id="settings-done" class="done-btn">Done</button>
+  </section>
 
   <script type="module" src="renderer.js"></script>
 </body>

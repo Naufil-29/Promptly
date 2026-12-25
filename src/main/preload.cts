@@ -5,8 +5,12 @@ const api: SearcherAPI = {
   getChatInfo: () => ipcRenderer.invoke('chat:info'),
   selectChat: (id) => ipcRenderer.invoke('chat:select', id),
   search: (query, options) => ipcRenderer.invoke('search', query, options),
+  getHitDetail: (searchId, index) => ipcRenderer.invoke('search:detail', searchId, index),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),
   installHook: () => ipcRenderer.invoke('hook:install'),
+  getSettings: () => ipcRenderer.invoke('settings:get'),
+  updateSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+  setRecordingHotkey: (recording) => ipcRenderer.send('hotkey:recording', recording),
   hideWindow: () => ipcRenderer.send('window:hide'),
 
   // Main tells the page "you were just shown" (hotkey, tray, second launch)
@@ -17,6 +21,11 @@ const api: SearcherAPI = {
   // Main tells the page "the chat changed" (new messages, or a different chat)
   onChatUpdated: (callback) => {
     ipcRenderer.on('chat:updated', () => callback());
+  },
+
+  // Tray menu → Settings…
+  onOpenSettings: (callback) => {
+    ipcRenderer.on('settings:open', () => callback());
   },
 };
 

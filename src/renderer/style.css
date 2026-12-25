@@ -1,13 +1,40 @@
 * { box-sizing: border-box; }
 
+/* ----- Colors: dark theme by default ----- */
 :root {
+  color-scheme: dark;          /* dark scrollbars, dropdowns and checkboxes */
   --bg: #1e1e1e;
   --panel: #252526;
   --border: #3c3c3c;
+  --divider: #2d2d2d;
   --text: #e6e6e6;
   --muted: #8a8a8a;
   --accent: #3b82f6;
+  --accent-soft: #3b82f61f;
+  --hover: #ffffff14;
+  --hover-soft: #ffffff08;
   --mark: #f5c518;
+  --error: #ef4444;
+}
+
+/* Light theme. The theme setting (System / Dark / Light) is applied by the main
+   process through nativeTheme, which is what this media query follows. */
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --panel: #f3f3f3;
+    --border: #d4d4d4;
+    --divider: #e8e8e8;
+    --text: #1f1f1f;
+    --muted: #6b6b6b;
+    --accent: #2563eb;
+    --accent-soft: #2563eb1a;
+    --hover: #0000000f;
+    --hover-soft: #00000008;
+    --mark: #ffd54a;
+    --error: #dc2626;
+  }
 }
 
 body {
@@ -21,6 +48,15 @@ body {
   border: 1px solid var(--border);
 }
 
+/* The search view and the settings view fill the space under the title bar */
+.view {
+  flex: 1;
+  min-height: 0;               /* lets the results list scroll instead of growing */
+  display: flex;
+  flex-direction: column;
+}
+.view[hidden] { display: none; }
+
 /* ----- Title bar ----- */
 .titlebar {
   display: flex;
@@ -31,8 +67,8 @@ body {
   -webkit-app-region: drag;      /* drag the window by this bar */
   user-select: none;
 }
-.titlebar button { -webkit-app-region: no-drag; } /* buttons must stay clickable */
-.titlebar select { -webkit-app-region: no-drag; }
+.titlebar button,
+.titlebar select { -webkit-app-region: no-drag; } /* must stay clickable */
 .logo { font-weight: 600; }
 .project-name {
   font-weight: 600;
@@ -55,7 +91,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  background: #3b82f61f;
+  background: var(--accent-soft);
   border-bottom: 1px solid var(--border);
   font-size: 12px;
   line-height: 1.35;
@@ -74,10 +110,11 @@ button {
   cursor: pointer;
   font: inherit;
 }
-button:hover { background: #ffffff14; }
+button:hover { background: var(--hover); }
+button:disabled { opacity: 0.5; cursor: default; }
 .icon-btn { width: 26px; height: 26px; }
 .toggle { padding: 3px 6px; color: var(--muted); font-family: monospace; }
-.toggle.active { color: var(--text); border-color: var(--accent); background: #3b82f633; }
+.toggle.active { color: var(--text); border-color: var(--accent); background: var(--accent-soft); }
 
 /* ----- Search row ----- */
 .search-row, .status-row {
@@ -97,7 +134,7 @@ button:hover { background: #ffffff14; }
   outline: none;
 }
 #query:focus { border-color: var(--accent); }
-#query.error { border-color: #ef4444; }
+#query.error { border-color: var(--error); }
 
 /* ----- Status row ----- */
 .status-row { padding-top: 0; border-bottom: 1px solid var(--border); }
@@ -115,12 +152,12 @@ select {
 .results { flex: 1; overflow-y: auto; margin: 0; padding: 0; list-style: none; }
 .result {
   padding: 8px 12px;
-  border-bottom: 1px solid #2d2d2d;
+  border-bottom: 1px solid var(--divider);
   border-left: 3px solid transparent;
   cursor: pointer;
 }
-.result:hover { background: #ffffff08; }
-.result.selected { background: #3b82f61a; border-left-color: var(--accent); }
+.result:hover { background: var(--hover-soft); }
+.result.selected { background: var(--accent-soft); border-left-color: var(--accent); }
 .meta { display: flex; justify-content: space-between; color: var(--muted); font-size: 11px; margin-bottom: 4px; }
 .snippet { line-height: 1.4; word-break: break-word; }
 
@@ -138,7 +175,63 @@ select {
   cursor: text;
   user-select: text;
 }
+.full.loading { color: var(--muted); }
 .copy-btn { margin-top: 6px; padding: 3px 10px; border-color: var(--border); font-size: 12px; }
 
 mark { background: var(--mark); color: #000; border-radius: 2px; }
-.empty { padding: 24px; text-align: center; color: var(--muted); }
+
+/* Empty states and notes in the results list */
+.empty { padding: 28px 24px; text-align: center; color: var(--muted); line-height: 1.6; }
+.empty strong { display: block; color: var(--text); font-size: 14px; margin-bottom: 4px; }
+kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--panel);
+  font: 11px system-ui, sans-serif;
+}
+.note { padding: 8px 12px; color: var(--muted); font-size: 12px; text-align: center; background: var(--panel); }
+
+/* ----- Settings view ----- */
+.settings { padding: 4px 16px 16px; overflow-y: auto; }
+.settings h2 { font-size: 15px; margin: 12px 0 8px; }
+.setting {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--divider);
+}
+.setting-text { flex: 1; }
+.setting label { font-weight: 500; }
+.hint { margin: 3px 0 0; color: var(--muted); font-size: 12px; line-height: 1.4; }
+.error-text { margin: 6px 0 0; color: var(--error); font-size: 12px; line-height: 1.4; }
+.error-text[hidden] { display: none; }
+.hotkey-btn {
+  min-width: 110px;
+  padding: 5px 10px;
+  border-color: var(--border);
+  background: var(--panel);
+  font-family: monospace;
+}
+.hotkey-btn.recording { border-color: var(--accent); color: var(--accent); }
+.switch { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.switch:disabled { cursor: default; }
+.done-btn {
+  align-self: flex-end;
+  margin-top: 16px;
+  padding: 5px 18px;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+.done-btn:hover { background: var(--accent); filter: brightness(1.1); }
+
+/* Keyboard focus ring in the app's own color (the default was a yellow-orange) */
+button:focus-visible,
+select:focus-visible,
+input[type='checkbox']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
