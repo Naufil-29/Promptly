@@ -6,7 +6,8 @@
 "scripts": {
   "copy": "node -e \"require('fs').cpSync('src/renderer','dist/renderer',{recursive:true,filter:s=>!s.endsWith('.ts')})\"",
   "build": "tsc && npm run copy",
-  "start": "npm run build && electron ."
+  "start": "npm run build && electron .",
+  "try:claude": "tsc && node dist/scripts/try-claude.js"
 },
   "keywords": [],
   "author": "Naufil-29",
