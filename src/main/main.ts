@@ -1,9 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, globalShortcut, ipcMain, Menu, Tray } from 'electron';
+import fs from 'node:fs';
 import path from 'node:path';
 import { search, type SearchOptions } from '../core/search.js';
 import { ALL_CHATS, ChatState } from './chat-state.js';
 import { getFocusedWindowTitle } from './focused-window.js';
-import { installHook, isHookInstalled, uninstallHook } from './hook-installer.js';
+import { installHook, isHookInstalled, SEARCHER_DIR, uninstallHook } from './hook-installer.js';
 import { pickChat } from './tracker.js';
 
 // Global hotkey. Not Ctrl+Shift+F: VS Code already uses that for "Search in files",
@@ -17,7 +18,7 @@ let isQuitting = false;
 
 // ---------- Which chat we're searching (Part 6) ----------
 
-const chat = new ChatState();
+const chat = new ChatState(() => notifyChatUpdated()); // called when the chat file grows (Part 7)
 
 let lastAutoPick: string | null = null;     // the chat file the signals picked last time
 let lastFocusedTitle: string | null = null; // the window the user came from
@@ -40,6 +41,25 @@ async function autoSelect(focusedTitle: string | null): Promise<boolean> {
 
 function notifyChatUpdated(): void {
   win?.webContents.send('chat:updated');
+}
+
+// The hook rewrote ~/.searcher/active.json: you typed in (or opened) a chat.
+// While the window is open, follow it, unless you picked a chat by hand.
+function watchActiveFile(): void {
+  fs.mkdirSync(SEARCHER_DIR, { recursive: true });
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    fs.watch(SEARCHER_DIR, (_event, filename) => {
+      if (filename?.toString() !== 'active.json') return;
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        if (!win?.isVisible() || chat.reason === 'manual') return;
+        if (await autoSelect(lastFocusedTitle)) notifyChatUpdated();
+      }, 200);
+    });
+  } catch {
+    // can't watch: the active chat is still checked every time the window opens
+  }
 }
 
 function chatInfo(): ChatInfo {
@@ -241,6 +261,7 @@ if (!app.requestSingleInstanceLock()) {
 
     registerIpc();
     await autoSelect(lastFocusedTitle);
+    watchActiveFile();
     createWindow();
     createTray();
     registerHotkey();
@@ -252,6 +273,7 @@ if (!app.requestSingleInstanceLock()) {
 
   app.on('will-quit', () => {
     globalShortcut.unregisterAll(); // give the hotkey back to the system
+    chat.dispose();
   });
 
   // Keep running in the tray when the window is gone (the default would quit)

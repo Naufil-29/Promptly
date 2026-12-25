@@ -1,6 +1,8 @@
-// Holds the chat being searched.
+// Holds the chat being searched, and keeps it up to date while Claude Code writes to it.
 //  • select one chat, or "all" chats of the project
+//  • watch the project folder: new lines are read as soon as they're written (Part 7)
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { ChatFile, listChatsInDir } from '../adapters/claude.js';
 import type { ChatMessage, ChatSession } from '../core/types.js';
@@ -18,12 +20,19 @@ export class ChatState {
   messages: ChatMessage[] = [];
 
   private files = new Map<string, ChatFile>(); // filePath → its reader (keeps read position)
+  private watcher: fs.FSWatcher | null = null;
+  private pending = new Set<string>();         // files changed but not read yet
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  // `onChange` is called whenever the messages change because the file grew
+  constructor(private onChange: () => void) {}
 
   // Switch to a project + chat (chatId = ALL_CHATS for every chat in the project)
   async open(projectDir: string, chatId: string, reason: SelectionReason): Promise<void> {
     if (projectDir !== this.projectDir) {
       this.projectDir = projectDir;
       this.files.clear();
+      this.watch(projectDir);
     }
     this.chats = await listChatsInDir(projectDir);
     this.selectedId = chatId;
@@ -72,5 +81,48 @@ export class ChatState {
       if (file.cwd) return path.basename(file.cwd);
     }
     return this.projectDir ? path.basename(this.projectDir) : '';
+  }
+
+  // ---------- Part 7: live updates ----------
+
+  private watch(dir: string): void {
+    this.watcher?.close();
+    try {
+      this.watcher = fs.watch(dir, (_event, filename) => {
+        if (!filename || !filename.toString().endsWith('.jsonl')) return;
+        this.pending.add(path.join(dir, filename.toString()));
+        // Claude Code writes several lines at once: wait until it pauses, then read once
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => void this.applyChanges(), 150);
+      });
+      this.watcher.on('error', () => {
+        this.watcher?.close();
+        this.watcher = null;
+      });
+    } catch {
+      this.watcher = null; // folder can't be watched: updates arrive when the window is reopened
+    }
+  }
+
+  private async applyChanges(): Promise<void> {
+    const changed = [...this.pending];
+    this.pending.clear();
+
+    const isNewChat = changed.some((file) => !this.chats.some((c) => c.filePath === file));
+    const affectsSelection =
+      this.selectedId === ALL_CHATS || changed.includes(this.selectedFilePath ?? '');
+
+    if (isNewChat || affectsSelection) {
+      if (!this.projectDir) return;
+      this.chats = await listChatsInDir(this.projectDir); // new chats + fresh titles
+      const before = this.messages.length;
+      await this.refreshMessages();
+      if (isNewChat || this.messages.length !== before) this.onChange();
+    }
+  }
+
+  dispose(): void {
+    this.watcher?.close();
+    clearTimeout(this.timer);
   }
 }
