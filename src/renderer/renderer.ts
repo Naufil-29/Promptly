@@ -176,7 +176,7 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('.toggle')) {
 
 byId('prev-btn').addEventListener('click', () => move(-1));
 byId('next-btn').addEventListener('click', () => move(1));
-byId('close-btn').addEventListener('click', () => window.searcher.closeWindow());
+byId('close-btn').addEventListener('click', () => window.searcher.hideWindow());
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Enter') {
@@ -192,13 +192,26 @@ document.addEventListener('keydown', (e) => {
       queryInput.value = ''; // first Esc clears the search
       runSearch();
     } else {
-      window.searcher.closeWindow(); // second Esc closes
+      window.searcher.hideWindow(); // second Esc hides the window
     }
   }
 });
 
 // ---------- 8. Start ----------
 
-const info = await window.searcher.getChatInfo();
-chatTitle.textContent = `${info.title} · ${info.messageCount} msgs`;
+async function refreshChatInfo(): Promise<void> {
+  const info = await window.searcher.getChatInfo();
+  chatTitle.textContent = `${info.title} · ${info.messageCount} msgs`;
+}
+
+// Every time the window is shown (hotkey, tray, second launch):
+// show the latest chat info, select the old query so typing replaces it, and redo the search
+window.searcher.onWindowShown(async () => {
+  await refreshChatInfo();
+  queryInput.focus();
+  queryInput.select();
+  if (queryInput.value.trim() !== '') runSearch();
+});
+
+await refreshChatInfo();
 queryInput.focus();

@@ -11,7 +11,8 @@ declare global {
     getChatInfo(): Promise<ChatInfo>;
     search(query: string, options: SearchOptions): Promise<SearchResult>;
     copyText(text: string): Promise<void>;
-    closeWindow(): void;
+    hideWindow(): void;
+    onWindowShown(callback: () => void): void;
   }
 
   interface Window {
