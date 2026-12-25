@@ -11,9 +11,11 @@
   <!-- Custom title bar: you drag the window by this -->
   <header class="titlebar">
     <span class="logo" title="SearcheR">🔍</span>
-    <span id="project-name" class="project-name"></span>
+    <!-- Which project: every project with chats, recent ones first (filled in by renderer.ts) -->
+    <select id="project-select" class="project-select" title="Which project"></select>
     <!-- Which chat to search: filled in by renderer.ts -->
     <select id="chat-select" class="chat-select" title="Which chat to search"></select>
+    <span class="titlebar-space"></span>
     <button id="settings-btn" class="icon-btn" title="Settings">⚙</button>
     <button id="close-btn" class="icon-btn" title="Hide (Esc)">✕</button>
   </header>

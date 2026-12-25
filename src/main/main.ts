@@ -12,7 +12,8 @@ import {
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { search, type SearchHit, type SearchOptions } from '../core/search.js';
+import { listChatsInDir, listProjectDirs, projectPathOf } from '../adapters/claude.js';
+import { makeSnippet, search, type SearchHit, type SearchOptions } from '../core/search.js';
 import { ALL_CHATS, ChatState } from './chat-state.js';
 import { getFocusedWindowTitle } from './focused-window.js';
 import { installHook, isHookInstalled, SEARCHER_DIR, uninstallHook } from './hook-installer.js';
@@ -80,6 +81,7 @@ function watchActiveFile(): void {
 function chatInfo(): ChatInfo {
   return {
     projectName: chat.projectName,
+    projectDir: chat.projectDir ?? '',
     chats: chat.chats.map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt.toISOString() })),
     selectedId: chat.selectedId,
     reason: chat.reason,
@@ -89,12 +91,34 @@ function chatInfo(): ChatInfo {
   };
 }
 
+// Every project that has chats, newest first, for the project dropdown
+async function listProjects(): Promise<ProjectSummary[]> {
+  const dirs = (await listProjectDirs())
+    .filter((p) => p.lastActive > 0)
+    .sort((a, b) => b.lastActive - a.lastActive);
+  const found = await Promise.all(dirs.map(async (p) => ({ p, fullPath: await projectPathOf(p.dir) })));
+
+  // "SearcheR", or the raw folder name if no chat says where it ran
+  const shortName = (x: (typeof found)[number]): string => (x.fullPath ? path.basename(x.fullPath) : x.p.name);
+  const seen = new Map<string, number>();
+  for (const x of found) seen.set(shortName(x), (seen.get(shortName(x)) ?? 0) + 1);
+
+  return found.map((x) => {
+    let name = shortName(x);
+    // Two projects with the same name in different places: add the parent folder, e.g. "app (work)"
+    if ((seen.get(name) ?? 0) > 1 && x.fullPath) name += ` (${path.basename(path.dirname(x.fullPath))})`;
+    return { dir: x.p.dir, name, fullPath: x.fullPath, lastActive: new Date(x.p.lastActive).toISOString() };
+  });
+}
+
 // ---------- Search (Part 8: send summaries, full text only on request) ----------
 
 // The page only needs a short summary of each hit. Sending every full message
 // (and every match position) for a common word like "the" in a huge chat
 // meant tens of MB per key press, and froze the page.
-let lastHits: SearchHit[] = [];
+// Exact hits first, then similar ones (with their score)
+type ListedHit = SearchHit & { similar?: { matched: number; total: number } };
+let lastHits: ListedHit[] = [];
 let lastSearchId = 0;
 
 function runSearch(query: string, options: SearchOptions): SearchSummary {
@@ -104,18 +128,27 @@ function runSearch(query: string, options: SearchOptions): SearchSummary {
     lastHits = [];
     return { ok: false, error: result.error, searchId: id };
   }
-  lastHits = result.hits;
+  lastHits = [
+    ...result.hits,
+    ...result.similar.map((s) => ({
+      message: s.message,
+      ranges: s.ranges,
+      snippet: makeSnippet(s.message.text, s.ranges),
+      similar: { matched: s.matched, total: s.total },
+    })),
+  ];
   return {
     ok: true,
     searchId: id,
     totalMatches: result.totalMatches,
-    hits: result.hits.map((hit) => ({
+    hits: lastHits.map((hit) => ({
       id: hit.message.id,
       role: hit.message.role,
       time: hit.message.time,
       chatTitle: hit.message.chatTitle,
       snippet: hit.snippet,
       matchCount: hit.ranges.length,
+      similar: hit.similar,
     })),
   };
 }
@@ -202,6 +235,17 @@ function registerIpc(): void {
     if (typeof id !== 'string' || !chat.projectDir) return;
     if (id !== ALL_CHATS && !chat.chats.some((c) => c.id === id)) return;
     await chat.open(chat.projectDir, id, 'manual');
+  });
+
+  // Another project, picked from the dropdown: open its newest chat.
+  // It counts as picked by hand, so the hook won't switch away from it while you're looking.
+  ipcMain.handle('projects:list', () => listProjects());
+
+  ipcMain.handle('project:select', async (_event, dir: unknown) => {
+    if (typeof dir !== 'string') return;
+    if (!(await listProjectDirs()).some((p) => p.dir === dir)) return; // only real project folders
+    const chats = await listChatsInDir(dir);
+    await chat.open(dir, chats[0]?.id ?? ALL_CHATS, 'manual');
   });
 
   ipcMain.handle('search', (_event, query: unknown, options: unknown): SearchSummary => {

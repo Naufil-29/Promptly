@@ -1,4 +1,5 @@
 import type { ChatMessage } from './types.js';
+import { findSimilar, type SimilarMatch } from './similar.js';
 
 export interface SearchOptions {
   matchCase?: boolean;  // Aa
@@ -27,7 +28,8 @@ export interface SearchHit {
 
 // Either it worked, or it failed with a reason (e.g. a broken regex)
 export type SearchResult =
-  | { ok: true; hits: SearchHit[]; totalMatches: number }
+  // similar: messages that share most important words (3+ typed words), shown after the exact hits
+  | { ok: true; hits: SearchHit[]; totalMatches: number; similar: SimilarMatch[] }
   | { ok: false; error: string };
 
 
@@ -76,7 +78,7 @@ export function search(
   query: string,
   options: SearchOptions = {},
 ): SearchResult {
-  if (query.trim() === '') return { ok: true, hits: [], totalMatches: 0 };
+  if (query.trim() === '') return { ok: true, hits: [], totalMatches: 0, similar: [] };
 
   let regex: RegExp;
   try {
@@ -99,5 +101,10 @@ export function search(
     totalMatches += ranges.length;
   }
 
-  return { ok: true, hits, totalMatches };
+  // Similar messages too, except in regex mode (a pattern has no "words" to compare)
+  const similar = options.useRegex
+    ? []
+    : findSimilar(messages, query, new Set(hits.map((h) => h.message.id)), role);
+
+  return { ok: true, hits, totalMatches, similar };
 }

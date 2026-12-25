@@ -7,8 +7,17 @@ declare global {
     updatedAt: string; // ISO date
   }
 
+  // One Claude Code project, for the project dropdown
+  interface ProjectSummary {
+    dir: string;          // its folder in ~/.claude/projects (the id we send back)
+    name: string;         // e.g. "SearcheR"
+    fullPath: string;     // e.g. "c:\Users\NAUFIL\Desktop\code\SearcheR" ("" if unknown)
+    lastActive: string;   // ISO date of its newest chat
+  }
+
   interface ChatInfo {
     projectName: string;
+    projectDir: string;     // the project's folder in ~/.claude/projects ("" if none)
     chats: ChatSummary[];   // every chat in the project, newest first
     selectedId: string;     // a chat id, or "all"
     // why this chat was picked: the hook, the focused window, just the newest, or by hand
@@ -27,6 +36,7 @@ declare global {
     chatTitle?: string;
     snippet: Snippet;
     matchCount: number;
+    similar?: { matched: number; total: number }; // set = a "similar" result, e.g. 3 of 4 words
   }
 
   type SearchSummary =
@@ -67,6 +77,8 @@ declare global {
   interface SearcherAPI {
     getChatInfo(): Promise<ChatInfo>;
     selectChat(id: string): Promise<void>;
+    listProjects(): Promise<ProjectSummary[]>;
+    selectProject(dir: string): Promise<void>;
     search(query: string, options: SearchOptions): Promise<SearchSummary>;
     getHitDetail(searchId: number, index: number): Promise<HitDetail | null>;
     copyText(text: string): Promise<void>;

@@ -197,6 +197,51 @@ export async function listProjectDirs(): Promise<ProjectDir[]> {
   );
 }
 
+// The real project folder of a ~/.claude/projects folder, e.g. "c:\Users\NAUFIL\Desktop\code\SearcheR".
+// Folder names like "c--Users-NAUFIL-Desktop-code-SearcheR" can't be turned back reliably
+// (every symbol became "-"), so read the "cwd" that Claude Code writes on the chat lines.
+// Only the first 64 KB of one chat is read, and the answer is remembered.
+const projectPathCache = new Map<string, string>();
+
+export async function projectPathOf(dir: string): Promise<string> {
+  const cached = projectPathCache.get(dir);
+  if (cached) return cached;
+
+  // The chat files, newest first (no titles: those need the whole file)
+  let files: string[];
+  try {
+    const names = (await fsp.readdir(dir)).filter((f) => f.endsWith('.jsonl'));
+    const withTimes = await Promise.all(names.map(async (f) => {
+      const filePath = path.join(dir, f);
+      return { filePath, mtimeMs: (await fsp.stat(filePath)).mtimeMs };
+    }));
+    files = withTimes.sort((x, y) => y.mtimeMs - x.mtimeMs).map((x) => x.filePath);
+  } catch {
+    return '';
+  }
+
+  for (const filePath of files.slice(0, 5)) { // a few tries are enough
+    let handle: fsp.FileHandle | undefined;
+    try {
+      handle = await fsp.open(filePath, 'r');
+      const buffer = Buffer.alloc(64 * 1024);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      for (const line of buffer.toString('utf8', 0, bytesRead).split('\n')) {
+        const cwd = line.includes('"cwd"') ? readCwd(line) : '';
+        if (cwd) {
+          projectPathCache.set(dir, cwd);
+          return cwd;
+        }
+      }
+    } catch {
+      // unreadable chat: try the next one
+    } finally {
+      await handle?.close();
+    }
+  }
+  return ''; // no cwd found: the caller falls back to the folder name
+}
+
 // ---------- 7. Reading a chat file bit by bit, as it grows ----------
 
 // Keeps a chat's messages in memory and reads only the NEW part of the file each time

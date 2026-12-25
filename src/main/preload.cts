@@ -4,6 +4,8 @@ import { contextBridge, ipcRenderer } from 'electron';
 const api: SearcherAPI = {
   getChatInfo: () => ipcRenderer.invoke('chat:info'),
   selectChat: (id) => ipcRenderer.invoke('chat:select', id),
+  listProjects: () => ipcRenderer.invoke('projects:list'),
+  selectProject: (dir) => ipcRenderer.invoke('project:select', dir),
   search: (query, options) => ipcRenderer.invoke('search', query, options),
   getHitDetail: (searchId, index) => ipcRenderer.invoke('search:detail', searchId, index),
   copyText: (text) => ipcRenderer.invoke('clipboard:write', text),

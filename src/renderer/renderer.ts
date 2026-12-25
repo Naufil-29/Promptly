@@ -15,7 +15,7 @@ const roleSelect = byId<HTMLSelectElement>('role');
 const counter = byId('counter');
 const resultsList = byId<HTMLUListElement>('results');
 const detailPane = byId('detail');
-const projectName = byId('project-name');
+const projectSelect = byId<HTMLSelectElement>('project-select');
 const chatSelect = byId<HTMLSelectElement>('chat-select');
 const hookBanner = byId('hook-banner');
 const hookBannerText = byId('hook-banner-text');
@@ -78,11 +78,34 @@ function renderResult(hit: HitSummary, index: number): HTMLLIElement {
   const who = el('span', '', hit.role === 'user' ? '🧑 You' : '🤖 AI');
   // Searching all chats: show which chat the message is from
   if (hit.chatTitle) who.prepend(el('span', 'chat-label', hit.chatTitle));
-  const meta = el('div', 'meta', who, el('span', '', formatTime(hit.time)));
+  const when = el('span', '', formatTime(hit.time));
+  // Similar results get a small score badge: "3/4" = 3 of the 4 important words
+  if (hit.similar) when.prepend(scoreBadge(hit.similar));
+  const meta = el('div', 'meta', who, when);
 
   const plain = plainSnippet(hit.snippet.text, hit.snippet.highlights);
   const snippet = el('div', 'snippet', highlight(plain.text, plain.ranges));
   li.append(meta, snippet);
+  return li;
+}
+
+function scoreBadge(score: { matched: number; total: number }): HTMLSpanElement {
+  const badge = el('span', 'score', `${score.matched}/${score.total}`);
+  badge.title = `${score.matched} of the ${score.total} important words you typed`;
+  return badge;
+}
+
+// Where the similar results start in the list (-1 = none)
+const firstSimilar = (): number => hits.findIndex((h) => h.similar);
+
+// The line above the similar results
+function similarDivider(): HTMLLIElement {
+  const count = hits.length - firstSimilar();
+  const text = firstSimilar() === 0
+    ? `No exact match · ${count} similar message${count === 1 ? '' : 's'}`
+    : `Similar · ${count}`;
+  const li = el('li', 'divider', text);
+  li.title = 'Messages with a sentence that has most of the important words you typed';
   return li;
 }
 
@@ -109,6 +132,7 @@ function renderDetail(): void {
   shownDetail = key;
   const who = el('span', 'detail-who', hit.role === 'user' ? '🧑 You' : '🤖 AI');
   if (hit.chatTitle) who.prepend(el('span', 'chat-label', hit.chatTitle));
+  if (hit.similar) who.append(' ', el('span', 'similar-tag', 'Similar'), ' ', scoreBadge(hit.similar));
 
   const copyBtn = el('button', 'copy-btn', 'Copy message');
   copyBtn.addEventListener('click', async () => {
@@ -160,7 +184,12 @@ function render(): void {
     : Math.min(Math.max(0, current - MAX_ROWS / 2), hits.length - MAX_ROWS);
   const visible = hits.slice(start, start + MAX_ROWS);
 
-  const rows: HTMLLIElement[] = visible.map((hit, i) => renderResult(hit, start + i));
+  const rows: HTMLLIElement[] = [];
+  const similarAt = firstSimilar();
+  visible.forEach((hit, i) => {
+    if (start + i === similarAt) rows.push(similarDivider());
+    rows.push(renderResult(hit, start + i));
+  });
   if (hits.length > MAX_ROWS) {
     rows.push(el('li', 'note',
       `Showing ${start + 1}–${start + visible.length} of ${hits.length}. Use ↑ ↓ to move, or type more to narrow it down.`));
@@ -180,7 +209,13 @@ function updateCounter(): void {
   if (!hasChats) counter.textContent = '';
   else if (queryInput.value.trim() === '') counter.textContent = `${messageCount} messages`;
   else if (hits.length === 0) counter.textContent = 'No results';
-  else counter.textContent = `${current + 1} of ${hits.length} messages · ${totalMatches} matches`;
+  else {
+    const similar = hits.filter((h) => h.similar).length;
+    const exact = hits.length - similar;
+    counter.textContent = similar === 0
+      ? `${current + 1} of ${hits.length} messages · ${totalMatches} matches`
+      : `${current + 1} of ${hits.length} · ${exact} exact · ${similar} similar`;
+  }
 }
 
 // ---------- 5. Searching ----------
@@ -322,7 +357,12 @@ async function refreshChatInfo(): Promise<void> {
   messageCount = info.messageCount;
   hasChats = info.chats.length > 0;
   hotkey = info.hotkeyLabel;
-  projectName.textContent = info.projectName || 'SearcheR';
+
+  // The project may have changed (hook, hotkey from another window): show it in the dropdown
+  if (info.projectDir && ![...projectSelect.options].some((o) => o.value === info.projectDir)) {
+    await refreshProjects(); // a project we haven't listed yet
+  }
+  projectSelect.value = info.projectDir;
 
   // Rebuild the chat dropdown: every chat of the project + "all chats"
   const chatOptions = info.chats.map((c) => new Option(`${c.title} · ${timeAgo(c.updatedAt)}`, c.id));
@@ -334,6 +374,43 @@ async function refreshChatInfo(): Promise<void> {
 
   hookBanner.hidden = info.hookInstalled || !hasChats;
 }
+
+// ---------- 8b. Which project ----------
+
+const RECENT_HOURS = 48;
+
+// Fill the project dropdown: "Recent (48 h)" first, then "Older"
+async function refreshProjects(): Promise<void> {
+  const projects = await window.searcher.listProjects();
+  const cutoff = Date.now() - RECENT_HOURS * 3600_000;
+  const groups = [
+    { label: `Recent (${RECENT_HOURS} h)`, items: projects.filter((p) => new Date(p.lastActive).getTime() >= cutoff) },
+    { label: 'Older', items: projects.filter((p) => new Date(p.lastActive).getTime() < cutoff) },
+  ];
+
+  const selected = projectSelect.value;
+  projectSelect.replaceChildren(...groups
+    .filter((g) => g.items.length > 0)
+    .map((g) => {
+      const group = document.createElement('optgroup');
+      group.label = g.label;
+      for (const p of g.items) {
+        const option = new Option(`${p.name} · ${timeAgo(p.lastActive)}`, p.dir);
+        option.title = p.fullPath; // full folder path on hover
+        group.append(option);
+      }
+      return group;
+    }));
+  projectSelect.value = selected;
+  projectSelect.disabled = projects.length === 0;
+}
+
+projectSelect.addEventListener('change', async () => {
+  await window.searcher.selectProject(projectSelect.value);
+  await refreshChatInfo();
+  runSearch();
+  queryInput.focus();
+});
 
 chatSelect.addEventListener('change', async () => {
   await window.searcher.selectChat(chatSelect.value);
@@ -365,6 +442,7 @@ initSettings(async () => {
 // Every time the window is shown (hotkey, tray, second launch):
 // show the latest chat info, select the old query so typing replaces it, and redo the search
 window.searcher.onWindowShown(async () => {
+  await refreshProjects();
   await refreshChatInfo();
   if (isSettingsOpen()) return;
   queryInput.focus();
@@ -378,6 +456,7 @@ window.searcher.onChatUpdated(async () => {
   runSearch(true);
 });
 
+await refreshProjects();
 await refreshChatInfo();
 render();
 queryInput.focus();
