@@ -10,18 +10,46 @@
     "start": "npm run build && electron .",
     "try:claude": "tsc && node dist/scripts/try-claude.js",
     "test": "tsc && node --test dist/core/search.test.js dist/core/similar.test.js dist/main/tracker.test.js dist/main/regex-search.test.js dist/main/hook-installer.test.js dist/adapters/claude.test.js dist/renderer/accelerator.test.js dist/renderer/markdown.test.js",
-    "try:search": "tsc && node dist/scripts/try-search.js"
+    "try:search": "tsc && node dist/scripts/try-search.js",
+    "dist": "npm run build && electron-builder --win --publish never",
+    "release:check": "npm test && npm run dist"
   },
   "keywords": [],
   "author": "Naufil-29",
   "license": "MIT",
+  "build": {
+    "appId": "com.naufil.promptly",
+    "productName": "Promptly",
+    "directories": { "output": "release" },
+    "files": [
+      "dist/**/*",
+      "assets/**/*",
+      "!dist/**/*.test.js",
+      "!dist/scripts/**",
+      "!dist/**/*.map"
+    ],
+    "asarUnpack": ["node_modules/koffi/**"],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Promptly-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "YOUR_GITHUB_USERNAME",
+      "repo": "YOUR_REPO_NAME"
+    }
+  },
   "type": "module",
   "devDependencies": {
     "@types/node": "^26.6.12",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.1.2"
   },
   "dependencies": {
+    "electron-updater": "^6.8.11",
     "koffi": "^3.5.1"
   }
 }

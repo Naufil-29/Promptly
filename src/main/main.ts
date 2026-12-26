@@ -573,6 +573,7 @@ if (!app.requestSingleInstanceLock()) {
   app.whenReady().then(async () => {
     settings = loadSettings(); // never throws: a broken file means defaults
     Menu.setApplicationMenu(null); // no hidden menu shortcuts (Ctrl+R reload, Ctrl+Shift+I developer tools…)
+    app.setAppUserModelId('com.naufil.promptly');
 
     // Whatever was focused when Promptly started (usually the editor you ran it from)
     await step('read the focused window', () => { lastFocusedTitle = userWindowTitle(); });

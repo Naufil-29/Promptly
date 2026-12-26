@@ -3,3 +3,4 @@ dist/
 out/
 *.log
 BUILD_PLAN.md
+release/

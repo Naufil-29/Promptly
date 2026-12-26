@@ -132,7 +132,8 @@ export async function installHook(hookSource: string, settingsPath = claudeSetti
 
   // 1. Put the hook script in a fixed place that doesn't move when Promptly is moved/updated
   await fsp.mkdir(PROMPTLY_DIR, { recursive: true });
-  await fsp.copyFile(hookSource, HOOK_FILE);
+  // Read + write instead of copy: in the installed app the hook is inside app.asar
+  await fsp.writeFile(HOOK_FILE, await fsp.readFile(hookSource));
 
   // 2. Read the settings (throws, without changing anything, if they're broken)
   const { settings, existed } = await readSettings(settingsPath);
