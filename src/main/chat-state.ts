@@ -90,7 +90,7 @@ export class ChatState {
   }
 
   get projectName(): string {
-    // The real folder name, read from the chat itself (e.g. "SearcheR")
+    // The real folder name, read from the chat itself (e.g. "my-app")
     for (const file of this.files.values()) {
       if (file.cwd) return path.basename(file.cwd);
     }

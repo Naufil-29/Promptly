@@ -28,7 +28,7 @@ test('parseLine skips tool results and broken lines', () => {
 });
 
 test('ChatFile reads only new lines, and waits for half-written ones', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'searcher-test-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'promptly-test-'));
   const file = path.join(dir, 'chat.jsonl');
   const chat = new ChatFile(file);
 
@@ -56,9 +56,9 @@ test('ChatFile reads only new lines, and waits for half-written ones', async () 
   fs.rmSync(dir, { recursive: true });
 });
 
-// ---------- Hardening: files written by another program must never crash SearcheR ----------
+// ---------- Hardening: files written by another program must never crash Promptly ----------
 
-const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'searcher-test-'));
+const tempDir = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'promptly-test-'));
 
 test('parseLine skips lines with an unexpected shape instead of throwing', () => {
   const odd = [

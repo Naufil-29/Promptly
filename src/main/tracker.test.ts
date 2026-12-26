@@ -8,20 +8,20 @@ function project(name: string, lastActive = 1): ProjectDir {
 }
 
 const projects = [
-  project('c--Users-me-Desktop-code-SearcheR'),
+  project('c--Users-me-Desktop-code-demo'),
   project('c--Users-me-work-my-app', 5),
   project('c--Users-me-old-my-app', 2),
   project('c--Users-me-Desktop-code'),
 ];
 
 test('VS Code title → project', () => {
-  const found = projectFromTitle('main.ts - SearcheR - Visual Studio Code', projects);
-  assert.equal(found?.name, 'c--Users-me-Desktop-code-SearcheR');
+  const found = projectFromTitle('main.ts - demo - Visual Studio Code', projects);
+  assert.equal(found?.name, 'c--Users-me-Desktop-code-demo');
 });
 
 test('unsaved-changes marker is ignored', () => {
-  const found = projectFromTitle('● main.ts - SearcheR - Visual Studio Code', projects);
-  assert.equal(found?.name, 'c--Users-me-Desktop-code-SearcheR');
+  const found = projectFromTitle('● main.ts - demo - Visual Studio Code', projects);
+  assert.equal(found?.name, 'c--Users-me-Desktop-code-demo');
 });
 
 test('folder names with dashes work', () => {
@@ -35,8 +35,8 @@ test('same name in two places → the most recently active one', () => {
 });
 
 test('a terminal showing a full path', () => {
-  const found = projectFromTitle('C:\\Users\\me\\Desktop\\code\\SearcheR', projects);
-  assert.equal(found?.name, 'c--Users-me-Desktop-code-SearcheR');
+  const found = projectFromTitle('C:\\Users\\me\\Desktop\\code\\demo', projects);
+  assert.equal(found?.name, 'c--Users-me-Desktop-code-demo');
 });
 
 test('unrelated window → no project', () => {

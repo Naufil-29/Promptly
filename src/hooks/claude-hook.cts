@@ -1,9 +1,9 @@
 // Claude Code runs this script every time you send a message (UserPromptSubmit)
 // or open / resume a chat (SessionStart). It records WHICH chat that was in
-// ~/.searcher/active.json, so SearcheR knows the chat you're working in.
+// ~/.promptly/active.json, so Promptly knows the chat you're working in.
 //
 // Rules for this file:
-//  • It is copied alone to ~/.searcher/, so it must not import anything from the project.
+//  • It is copied alone to ~/.promptly/, so it must not import anything from the project.
 //  • It must PRINT NOTHING: for these events, Claude Code adds anything printed to the chat.
 //  • It must never fail loudly: any error is swallowed so Claude Code is never disturbed.
 
@@ -37,7 +37,7 @@ function run(): void {
   const input = JSON.parse(fs.readFileSync(0, 'utf8')) as HookInput; // 0 = stdin
   if (!input.session_id || !input.transcript_path) return;
 
-  const dir = path.join(os.homedir(), '.searcher');
+  const dir = path.join(os.homedir(), '.promptly');
   const file = path.join(dir, 'active.json');
   fs.mkdirSync(dir, { recursive: true });
 
@@ -61,7 +61,7 @@ function run(): void {
   data.last = entry;
   data.projects[path.dirname(transcriptPath).toLowerCase()] = entry;
 
-  // Write to a temp file, then rename: SearcheR never sees a half-written file
+  // Write to a temp file, then rename: Promptly never sees a half-written file
   const tmp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2));
   fs.renameSync(tmp, file);

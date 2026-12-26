@@ -1,14 +1,14 @@
 // Decides WHICH chat the user wants to search, using the signals from strongest to weakest:
-//   1. The focused window tells us the PROJECT (e.g. "... - SearcheR - Visual Studio Code")
+//   1. The focused window tells us the PROJECT (e.g. "... - my-app - Visual Studio Code")
 //   2. The hook tells us the chat you last typed in (per project, and overall)
 //   3. Otherwise: the most recently changed chat
 
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { listChatsInDir, listProjectDirs, toFolderName, type ProjectDir } from '../adapters/claude.js';
-import { SEARCHER_DIR } from './hook-installer.js';
+import { PROMPTLY_DIR } from './hook-installer.js';
 
-export const ACTIVE_FILE = path.join(SEARCHER_DIR, 'active.json');
+export const ACTIVE_FILE = path.join(PROMPTLY_DIR, 'active.json');
 
 export type PickReason = 'hook' | 'window' | 'newest';
 
@@ -51,7 +51,7 @@ function key(dir: string): string {
   return path.resolve(dir).toLowerCase();
 }
 
-// "main.ts - SearcheR - Visual Studio Code" → the ~/.claude/projects folder of "SearcheR"
+// "main.ts - my-app - Visual Studio Code" → the ~/.claude/projects folder of "my-app"
 export function projectFromTitle(title: string, projects: ProjectDir[]): ProjectDir | null {
   const parts = title
     .replace(/^[●•*]\s*/, '') // "● " = unsaved changes marker

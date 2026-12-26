@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 
 // Each function just passes the request to the main process and returns its answer
-const api: SearcherAPI = {
+const api: PromptlyAPI = {
   getChatInfo: () => ipcRenderer.invoke('chat:info'),
   selectChat: (id) => ipcRenderer.invoke('chat:select', id),
   listProjects: () => ipcRenderer.invoke('projects:list'),
@@ -32,4 +32,4 @@ const api: SearcherAPI = {
   },
 };
 
-contextBridge.exposeInMainWorld('searcher', api);
+contextBridge.exposeInMainWorld('promptly', api);

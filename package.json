@@ -1,5 +1,6 @@
 {
-  "name": "searcher",
+  "name": "promptly",
+  "productName": "Promptly",
   "version": "0.1.0",
   "description": "Ctrl+F search for your AI chats",
   "main": "dist/main/main.js",

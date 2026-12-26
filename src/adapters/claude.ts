@@ -17,7 +17,7 @@ export function projectsDir(): string {
   return path.join(claudeDir(), 'projects');
 }
 
-// "c:\Users\NAUFIL\Desktop\code\SearcheR" → "c--Users-NAUFIL-Desktop-code-SearcheR"
+// "C:\Users\me\code\my-app" → "C--Users-me-code-my-app"
 export function toFolderName(projectPath: string): string {
   return projectPath.replace(/[^a-zA-Z0-9]/g, '-');
 }
@@ -245,7 +245,7 @@ export async function listChats(projectPath: string): Promise<ChatSession[]> {
 
 export interface ProjectDir {
   dir: string;      // full path of the folder in ~/.claude/projects
-  name: string;     // folder name, e.g. "c--Users-NAUFIL-Desktop-code-SearcheR"
+  name: string;     // folder name, e.g. "C--Users-me-code-my-app"
   lastActive: number; // newest chat file's modified time (ms), 0 if no chats
 }
 
@@ -284,8 +284,8 @@ export async function listProjectDirs(): Promise<ProjectDir[]> {
   );
 }
 
-// The real project folder of a ~/.claude/projects folder, e.g. "c:\Users\NAUFIL\Desktop\code\SearcheR".
-// Folder names like "c--Users-NAUFIL-Desktop-code-SearcheR" can't be turned back reliably
+// The real project folder of a ~/.claude/projects folder, e.g. "C:\Users\me\code\my-app".
+// Folder names like "C--Users-me-code-my-app" can't be turned back reliably
 // (every symbol became "-"), so read the "cwd" that Claude Code writes on the chat lines.
 // Only the first 64 KB of a chat is read, and the answer is remembered.
 const projectPathCache = new Map<string, string>();

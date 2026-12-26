@@ -266,7 +266,7 @@ function inline(text: string, ranges: MatchRange[], span: Span): DocumentFragmen
     const content = marked(text, ranges, part.span);
     if (part.kind === 'text') { fragment.append(content); continue; }
     const element = part.kind === 'code' ? make('code', 'md-inline-code') : part.kind === 'bold' ? make('strong') : make('span', 'md-link');
-    if (part.kind === 'link') element.title = part.url; // not clickable: it would open inside SearcheR
+    if (part.kind === 'link') element.title = part.url; // not clickable: it would open inside Promptly
     element.append(content);
     fragment.append(element);
   }

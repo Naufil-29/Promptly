@@ -17,7 +17,7 @@ import { listChatsInDir, listProjectDirs, projectPathOf } from '../adapters/clau
 import { buildRegex, makeSnippet, search, type SearchHit, type SearchOptions } from '../core/search.js';
 import { ALL_CHATS, ChatState } from './chat-state.js';
 import { getFocusedWindowTitle } from './focused-window.js';
-import { installHook, isHookInstalled, SEARCHER_DIR, uninstallHook } from './hook-installer.js';
+import { hasLegacyHook, installHook, isHookInstalled, LEGACY_DIR, PROMPTLY_DIR, uninstallHook } from './hook-installer.js';
 import { log, logFile } from './log.js';
 import { RegexSearcher } from './regex-search.js';
 import { isTheme, loadSettings, saveSettings, type Settings, type Theme, type WindowBounds } from './settings.js';
@@ -87,15 +87,15 @@ function notifyChatUpdated(): void {
   send('chat:updated');
 }
 
-// The hook rewrote ~/.searcher/active.json: you typed in (or opened) a chat.
+// The hook rewrote ~/.promptly/active.json: you typed in (or opened) a chat.
 // While the window is open, follow it, unless you picked a chat by hand.
 let activeWatcher: fs.FSWatcher | null = null;
 
 function watchActiveFile(): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    fs.mkdirSync(SEARCHER_DIR, { recursive: true });
-    activeWatcher = fs.watch(SEARCHER_DIR, (_event, filename) => {
+    fs.mkdirSync(PROMPTLY_DIR, { recursive: true });
+    activeWatcher = fs.watch(PROMPTLY_DIR, (_event, filename) => {
       if (filename?.toString() !== 'active.json') return;
       clearTimeout(timer);
       timer = setTimeout(async () => {
@@ -108,13 +108,13 @@ function watchActiveFile(): void {
       }, 200);
     });
     activeWatcher.on('error', (error) => {
-      log.warn('Stopped watching ~/.searcher', error);
+      log.warn('Stopped watching ~/.promptly', error);
       activeWatcher?.close();
       activeWatcher = null;
     });
   } catch (error) {
     // can't watch: the active chat is still checked every time the window opens
-    log.warn('Could not watch ~/.searcher', error);
+    log.warn('Could not watch ~/.promptly', error);
   }
 }
 
@@ -138,7 +138,7 @@ async function listProjects(): Promise<ProjectSummary[]> {
     .sort((a, b) => b.lastActive - a.lastActive);
   const found = await Promise.all(dirs.map(async (p) => ({ p, fullPath: await projectPathOf(p.dir) })));
 
-  // "SearcheR", or the raw folder name if no chat says where it ran
+  // "my-app", or the raw folder name if no chat says where it ran
   const shortName = (x: (typeof found)[number]): string => (x.fullPath ? path.basename(x.fullPath) : x.p.name);
   const seen = new Map<string, number>();
   for (const x of found) seen.set(shortName(x), (seen.get(shortName(x)) ?? 0) + 1);
@@ -253,7 +253,7 @@ function setTheme(theme: Theme): void {
 
 function setStartAtLogin(enabled: boolean): void {
   // Only works for the installed app: in development, Windows would start
-  // a bare Electron instead of SearcheR. (Part 9 builds the installer.)
+  // a bare Electron instead of Promptly. (Part 9 builds the installer.)
   if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
 }
 
@@ -402,7 +402,7 @@ function createWindow(): void {
     }
   });
 
-  // The page must stay SearcheR's page: a file dropped on the window, or any link, would
+  // The page must stay Promptly's page: a file dropped on the window, or any link, would
   // otherwise replace it. New windows are refused too.
   win.webContents.on('will-navigate', (event) => event.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -428,7 +428,7 @@ function createWindow(): void {
   void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'));
 }
 
-// focusedTitle = the window the user was in before SearcheR opened (null if unknown)
+// focusedTitle = the window the user was in before Promptly opened (null if unknown)
 async function showWindow(focusedTitle: string | null): Promise<void> {
   if (!win) return;
   lastFocusedTitle = focusedTitle;
@@ -454,7 +454,7 @@ async function openSettings(): Promise<void> {
   send('settings:open');
 }
 
-// The window the user is in, ignoring SearcheR's own window
+// The window the user is in, ignoring Promptly's own window
 function userWindowTitle(): string | null {
   const title = getFocusedWindowTitle();
   return title && title !== win?.getTitle() ? title : null;
@@ -495,7 +495,7 @@ function changeHotkey(accelerator: string): string | null {
   if (tryRegister(accelerator)) {
     settings.hotkey = accelerator;
     hotkeyError = null;
-    tray?.setToolTip(`SearcheR (${hotkeyLabel()})`);
+    tray?.setToolTip(`Promptly (${hotkeyLabel()})`);
     return null;
   }
   registerHotkey(); // put the old one back
@@ -507,7 +507,7 @@ function changeHotkey(accelerator: string): string | null {
 function createTray(): void {
   // Electron picks tray@2x.png automatically on high-DPI screens
   tray = new Tray(path.join(import.meta.dirname, '../../assets/tray.png'));
-  tray.setToolTip(`SearcheR (${hotkeyLabel()})`);
+  tray.setToolTip(`Promptly (${hotkeyLabel()})`);
   tray.on('click', toggleWindow);
   updateTrayMenu();
 }
@@ -516,7 +516,7 @@ function updateTrayMenu(): void {
   if (!tray) return;
 
   const menu = Menu.buildFromTemplate([
-    { label: 'Open SearcheR', accelerator: settings.hotkey, click: () => showWindow(null) },
+    { label: 'Open Promptly', accelerator: settings.hotkey, click: () => showWindow(null) },
     { label: 'Settings…', click: () => openSettings() },
     { type: 'separator' },
     {
@@ -527,11 +527,11 @@ function updateTrayMenu(): void {
         const error = await setHook(item.checked);
         await dialog.showMessageBox({
           type: error ? 'error' : 'info',
-          title: 'SearcheR',
+          title: 'Promptly',
           message: error
             ? `Couldn't update Claude Code's settings:\n${error}`
             : item.checked
-              ? 'Connected to Claude Code.\n\nRestart your open Claude Code chats so they start telling SearcheR which chat you are in.'
+              ? 'Connected to Claude Code.\n\nRestart your open Claude Code chats so they start telling Promptly which chat you are in.'
               : 'Disconnected from Claude Code.',
         });
       },
@@ -545,7 +545,7 @@ function updateTrayMenu(): void {
     },
     { type: 'separator' },
     { label: 'Open log file', click: () => void shell.openPath(logFile()) },
-    { label: 'Quit SearcheR', click: () => app.quit() },
+    { label: 'Quit Promptly', click: () => app.quit() },
   ]);
 
   tray.setContextMenu(menu);
@@ -553,7 +553,7 @@ function updateTrayMenu(): void {
 
 // ---------- Start ----------
 
-// Only one SearcheR at a time. A second launch just shows the first one's window.
+// Only one Promptly at a time. A second launch just shows the first one's window.
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -561,7 +561,7 @@ if (!app.requestSingleInstanceLock()) {
 
   // Each start-up step is protected on its own: if one fails (a locked chat file, a missing
   // library…), it's logged and the rest still runs. Above all, the window and the tray icon must
-  // always appear, or SearcheR would run invisibly and block every new launch.
+  // always appear, or Promptly would run invisibly and block every new launch.
   const step = async (name: string, work: () => unknown): Promise<void> => {
     try {
       await work();
@@ -574,10 +574,18 @@ if (!app.requestSingleInstanceLock()) {
     settings = loadSettings(); // never throws: a broken file means defaults
     Menu.setApplicationMenu(null); // no hidden menu shortcuts (Ctrl+R reload, Ctrl+Shift+I developer tools…)
 
-    // Whatever was focused when SearcheR started (usually the editor you ran it from)
+    // Whatever was focused when Promptly started (usually the editor you ran it from)
     await step('read the focused window', () => { lastFocusedTitle = userWindowTitle(); });
     await step('apply the theme', () => { nativeTheme.themeSource = settings.theme; });
-    await step('check the Claude Code hook', async () => { hookInstalled = await isHookInstalled(); });
+    await step('check the Claude Code hook', async () => {
+      // Connected under the old name "SearcheR"? Move the hook to the new name, once.
+      if (await hasLegacyHook()) {
+        await installHook(HOOK_SOURCE);
+        await fs.promises.rm(LEGACY_DIR, { recursive: true, force: true });
+        log.info('Moved the Claude Code hook from the old name (SearcheR) to Promptly');
+      }
+      hookInstalled = await isHookInstalled();
+    });
     await step('listen to the window', () => registerIpc());
     await step('pick the active chat', () => autoSelect(lastFocusedTitle));
     await step('watch for chat switches', () => watchActiveFile());

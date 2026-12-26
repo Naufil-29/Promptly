@@ -193,13 +193,13 @@ function renderDetail(): void {
 
   const copyBtn = el('button', 'copy-btn', 'Copy message');
   copyBtn.addEventListener('click', async () => {
-    await window.searcher.copyText(message.text);
+    await window.promptly.copyText(message.text);
     copyBtn.textContent = 'Copied ✓';
     setTimeout(() => (copyBtn.textContent = 'Copy message'), 1200);
   });
 
   const head = el('div', 'detail-head', who, el('span', 'detail-time', formatTime(hit.time)), copyBtn);
-  const body = renderMarkdown(message.text, message.ranges, { onCopy: (text) => window.searcher.copyText(text) });
+  const body = renderMarkdown(message.text, message.ranges, { onCopy: (text) => window.promptly.copyText(text) });
   body.classList.add(hit.role === 'user' ? 'from-user' : 'from-ai');
 
   detailPane.hidden = false;
@@ -295,7 +295,7 @@ async function runSearch(keepSelection = false): Promise<void> {
   const selectedId = hits[current]?.id;
   let result: SearchSummary;
   try {
-    result = await withLoading('Searching…', () => window.searcher.search(queryInput.value, options));
+    result = await withLoading('Searching…', () => window.promptly.search(queryInput.value, options));
   } catch (error) {
     // The request itself failed (should never happen): say so, keep the old results on screen
     console.error('Search failed', error);
@@ -329,7 +329,7 @@ async function loadDetail(): Promise<void> {
   const index = current;
   const forSearch = searchId;
   if (index < 0) return;
-  const result = await window.searcher.getHitDetail(forSearch, index).catch(() => null);
+  const result = await window.promptly.getHitDetail(forSearch, index).catch(() => null);
   // The user may have moved on to another result or search meanwhile
   if (!result || index !== current || forSearch !== searchId) return;
   detail = { ...result, index };
@@ -410,7 +410,7 @@ detailPane.addEventListener('click', (e) => {
 
 byId('prev-btn').addEventListener('click', () => move(-1));
 byId('next-btn').addEventListener('click', () => move(1));
-byId('close-btn').addEventListener('click', () => window.searcher.hideWindow());
+byId('close-btn').addEventListener('click', () => window.promptly.hideWindow());
 byId('settings-btn').addEventListener('click', () => (isSettingsOpen() ? closeSettings() : openSettings()));
 
 document.addEventListener('keydown', (e) => {
@@ -436,7 +436,7 @@ document.addEventListener('keydown', (e) => {
       queryInput.value = ''; // first Esc clears the search
       runSearch();
     } else {
-      window.searcher.hideWindow(); // second Esc hides the window
+      window.promptly.hideWindow(); // second Esc hides the window
     }
   }
 });
@@ -460,7 +460,7 @@ function timeAgo(iso: string): string {
 }
 
 async function refreshChatInfo(): Promise<void> {
-  const info = await window.searcher.getChatInfo();
+  const info = await window.promptly.getChatInfo();
   messageCount = info.messageCount;
   hasChats = info.chats.length > 0;
   hotkey = info.hotkeyLabel;
@@ -488,7 +488,7 @@ const RECENT_HOURS = 48;
 
 // Fill the project dropdown: "Recent (48 h)" first, then "Older"
 async function refreshProjects(): Promise<void> {
-  const projects = await window.searcher.listProjects();
+  const projects = await window.promptly.listProjects();
   const cutoff = Date.now() - RECENT_HOURS * 3600_000;
   const groups = [
     { label: `Recent (${RECENT_HOURS} h)`, items: projects.filter((p) => new Date(p.lastActive).getTime() >= cutoff) },
@@ -514,7 +514,7 @@ async function refreshProjects(): Promise<void> {
 
 projectSelect.addEventListener('change', async () => {
   await withLoading('Loading chats…', async () => {
-    await window.searcher.selectProject(projectSelect.value);
+    await window.promptly.selectProject(projectSelect.value);
     await refreshChatInfo();
   });
   runSearch();
@@ -523,7 +523,7 @@ projectSelect.addEventListener('change', async () => {
 
 chatSelect.addEventListener('change', async () => {
   await withLoading('Loading chat…', async () => {
-    await window.searcher.selectChat(chatSelect.value);
+    await window.promptly.selectChat(chatSelect.value);
     await refreshChatInfo();
   });
   runSearch();
@@ -532,7 +532,7 @@ chatSelect.addEventListener('change', async () => {
 
 hookConnect.addEventListener('click', async () => {
   hookConnect.disabled = true;
-  const error = await window.searcher.installHook().catch((e: unknown) => String(e));
+  const error = await window.promptly.installHook().catch((e: unknown) => String(e));
   hookConnect.disabled = false;
   if (error) {
     hookBannerText.textContent = `Couldn't connect: ${error}`;
@@ -554,12 +554,12 @@ initSettings(async () => {
 // show the latest chat info, select the old query so typing replaces it, and redo the search
 // The hotkey opened the window and main is picking the chat (slow for big chats)
 let endShowLoading: (() => void) | null = null;
-window.searcher.onLoading(() => {
+window.promptly.onLoading(() => {
   endShowLoading?.();
   endShowLoading = beginLoading('Loading chat…');
 });
 
-window.searcher.onWindowShown(async () => {
+window.promptly.onWindowShown(async () => {
   try {
     await refreshProjects();
     await refreshChatInfo();
@@ -574,7 +574,7 @@ window.searcher.onWindowShown(async () => {
 });
 
 // New messages arrived, or the active chat changed (Part 7): update without losing your place
-window.searcher.onChatUpdated(async () => {
+window.promptly.onChatUpdated(async () => {
   await refreshChatInfo();
   runSearch(true);
 });

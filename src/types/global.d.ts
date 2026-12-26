@@ -10,8 +10,8 @@ declare global {
   // One Claude Code project, for the project dropdown
   interface ProjectSummary {
     dir: string;          // its folder in ~/.claude/projects (the id we send back)
-    name: string;         // e.g. "SearcheR"
-    fullPath: string;     // e.g. "c:\Users\NAUFIL\Desktop\code\SearcheR" ("" if unknown)
+    name: string;         // e.g. "my-app"
+    fullPath: string;     // e.g. "C:\Users\me\code\my-app" ("" if unknown)
     lastActive: string;   // ISO date of its newest chat
   }
 
@@ -74,7 +74,7 @@ declare global {
   }
 
   // Everything the preload hands to the page
-  interface SearcherAPI {
+  interface PromptlyAPI {
     getChatInfo(): Promise<ChatInfo>;
     selectChat(id: string): Promise<void>;
     listProjects(): Promise<ProjectSummary[]>;
@@ -94,6 +94,6 @@ declare global {
   }
 
   interface Window {
-    searcher: SearcherAPI;
+    promptly: PromptlyAPI;
   }
 }

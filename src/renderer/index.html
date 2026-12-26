@@ -4,14 +4,14 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy"
         content="default-src 'self'; script-src 'self'; style-src 'self'" />
-  <title>SearcheR</title>
+  <title>Promptly</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <!-- Custom title bar: you drag the window by this -->
   <header class="titlebar">
-    <!-- The SearcheR logo: the same blue magnifier as the tray icon -->
-    <svg class="logo" viewBox="0 0 32 32" aria-label="SearcheR">
+    <!-- The Promptly logo: the same blue magnifier as the tray icon -->
+    <svg class="logo" viewBox="0 0 32 32" aria-label="Promptly">
       <defs>
         <linearGradient id="logo-blue" x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stop-color="#1F9CF0" />
@@ -44,7 +44,7 @@
   <div id="search-view" class="view">
     <!-- Shown until the Claude Code hook is connected -->
     <div id="hook-banner" class="banner" hidden>
-      <span id="hook-banner-text">Connect Claude Code so SearcheR always opens the chat you're typing in.</span>
+      <span id="hook-banner-text">Connect Claude Code so Promptly always opens the chat you're typing in.</span>
       <button id="hook-connect" class="banner-btn">Connect</button>
     </div>
 
@@ -100,7 +100,7 @@
 
     <div class="setting">
       <div class="setting-text">
-        <label for="hotkey-btn">Shortcut to open SearcheR</label>
+        <label for="hotkey-btn">Shortcut to open Promptly</label>
         <p class="hint">Click, then press the new keys. Avoid shortcuts your editor uses, like Ctrl+Shift+F in VS Code.</p>
         <p id="hotkey-error" class="error-text" hidden></p>
       </div>
@@ -128,7 +128,7 @@
 
     <div class="setting">
       <div class="setting-text">
-        <label for="login-toggle">Start SearcheR when Windows starts</label>
+        <label for="login-toggle">Start Promptly when Windows starts</label>
         <p id="login-hint" class="hint"></p>
       </div>
       <input id="login-toggle" type="checkbox" class="switch" />

@@ -1,6 +1,6 @@
 // A tiny log file for problems, so they can be found on other people's computers:
-// %APPDATA%\searcher\logs\searcher.log (Help → open it from the tray menu).
-// When it passes 1 MB it's renamed to searcher.old.log and a new one starts, so it never grows big.
+// %APPDATA%\Promptly\logs\promptly.log (Help → open it from the tray menu).
+// When it passes 1 MB it's renamed to promptly.old.log and a new one starts, so it never grows big.
 // Logging itself must never crash the app, so every step is wrapped in try/catch.
 
 import { app } from 'electron';
@@ -10,7 +10,7 @@ import path from 'node:path';
 const MAX_SIZE = 1024 * 1024;
 
 export function logFile(): string {
-  return path.join(app.getPath('userData'), 'logs', 'searcher.log');
+  return path.join(app.getPath('userData'), 'logs', 'promptly.log');
 }
 
 function describe(value: unknown): string {

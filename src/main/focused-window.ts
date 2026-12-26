@@ -1,10 +1,10 @@
 // Reads the title of the window the user is looking at, e.g.
-// "main.ts - SearcheR - Visual Studio Code". Windows only for now;
-// on other systems it returns null and SearcheR uses its other signals.
+// "main.ts - my-app - Visual Studio Code". Windows only for now;
+// on other systems it returns null and Promptly uses its other signals.
 
 // koffi (a native library for calling Windows functions) is loaded only when first needed,
 // and inside try/catch: if it can't load on some computer (blocked by antivirus, an unusual
-// CPU, a missing system file…), SearcheR still starts and simply skips this signal.
+// CPU, a missing system file…), Promptly still starts and simply skips this signal.
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);

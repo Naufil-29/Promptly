@@ -1,5 +1,5 @@
 // The user's settings, saved as JSON in Electron's per-user data folder
-// (on Windows: %APPDATA%\searcher\settings.json). A missing or broken file
+// (on Windows: %APPDATA%\Promptly\settings.json). A missing or broken file
 // just means "use the defaults": settings must never stop the app from starting.
 
 import { app } from 'electron';
@@ -41,9 +41,19 @@ function isBounds(value: unknown): value is WindowBounds {
   return ['x', 'y', 'width', 'height'].every((k) => typeof b[k] === 'number' && Number.isFinite(b[k]));
 }
 
+// The app used to be called "SearcheR": its settings were in %APPDATA%\searcher.
+// They are read once from there if there are no settings under the new name yet.
+function readSettingsText(): string {
+  try {
+    return fs.readFileSync(settingsFile(), 'utf8');
+  } catch {
+    return fs.readFileSync(path.join(app.getPath('appData'), 'searcher', 'settings.json'), 'utf8');
+  }
+}
+
 export function loadSettings(): Settings {
   try {
-    const raw = JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) as Record<string, unknown>;
+    const raw = JSON.parse(readSettingsText()) as Record<string, unknown>;
     // Check every field: the file could have been edited by hand
     return {
       hotkey: typeof raw.hotkey === 'string' && raw.hotkey !== '' ? raw.hotkey : DEFAULT_SETTINGS.hotkey,
@@ -63,6 +73,6 @@ export function saveSettings(settings: Settings): void {
     fs.writeFileSync(tmp, JSON.stringify(settings, null, 2));
     fs.renameSync(tmp, file);
   } catch (error) {
-    console.warn('SearcheR: could not save settings:', error);
+    console.warn('Promptly: could not save settings:', error);
   }
 }

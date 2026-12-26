@@ -37,7 +37,7 @@ function show(view: SettingsView): void {
   loginToggle.disabled = !view.startAtLoginAvailable;
   loginHint.textContent = view.startAtLoginAvailable
     ? 'It starts hidden in the tray. Press your shortcut to open it.'
-    : 'Available once SearcheR is installed.';
+    : 'Available once Promptly is installed.';
 }
 
 function showError(message: string | null): void {
@@ -46,7 +46,7 @@ function showError(message: string | null): void {
 }
 
 async function update(patch: SettingsPatch): Promise<void> {
-  const result = await window.searcher.updateSettings(patch);
+  const result = await window.promptly.updateSettings(patch);
   show(result.settings);
   showError(result.error);
 }
@@ -58,14 +58,14 @@ function startRecording(): void {
   showError(null);
   hotkeyBtn.classList.add('recording');
   hotkeyBtn.textContent = 'Press keys…';
-  window.searcher.setRecordingHotkey(true); // pause the current shortcut while recording
+  window.promptly.setRecordingHotkey(true); // pause the current shortcut while recording
 }
 
 function stopRecording(): void {
   if (!recording) return;
   recording = false;
   hotkeyBtn.classList.remove('recording');
-  window.searcher.setRecordingHotkey(false); // the saved shortcut works again
+  window.promptly.setRecordingHotkey(false); // the saved shortcut works again
   if (current) hotkeyBtn.textContent = current.hotkeyLabel;
 }
 
@@ -103,7 +103,7 @@ export function isSettingsOpen(): boolean {
 }
 
 export async function openSettings(): Promise<void> {
-  show(await window.searcher.getSettings());
+  show(await window.promptly.getSettings());
   showError(null);
   searchView.hidden = true;
   settingsView.hidden = false;
@@ -131,5 +131,5 @@ export function initSettings(closeCallback: () => void): void {
   loginToggle.addEventListener('change', () => void update({ startAtLogin: loginToggle.checked }));
   doneBtn.addEventListener('click', closeSettings);
 
-  window.searcher.onOpenSettings(() => void openSettings());
+  window.promptly.onOpenSettings(() => void openSettings());
 }
