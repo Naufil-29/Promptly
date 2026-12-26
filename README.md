@@ -1,8 +1,8 @@
 # Promptly
 
-Ctrl+F for your AI chats. Promptly is a small Windows app that searches your Claude Code chats from a global shortcut.
+Ctrl+F search for your AI chats. Promptly is a small Windows app that searches your Claude Code chats from a global shortcut.
 
-Long chats are hard to scroll back through. Promptly reads the chat files that Claude Code already saves on your PC and finds the message you are looking for. It does not use AI, so it costs no tokens, and your chats never leave your computer.
+Long chats are hard to scroll back through. Promptly reads the chat files that Claude Code already saves on your PC and finds the message you are looking for. It has smart search-engine that does not use AI, so it costs no tokens, and your chats never leave your computer.
 
 ## Features
 
