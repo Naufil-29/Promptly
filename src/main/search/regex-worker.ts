@@ -4,8 +4,8 @@
 // just stops this thread after a few seconds and the app keeps working (see regex-search.ts).
 
 import { parentPort } from 'node:worker_threads';
-import { search, type SearchOptions } from '../core/search.js';
-import type { ChatMessage } from '../core/types.js';
+import { search, type SearchOptions } from '../../core/search.js';
+import type { ChatMessage } from '../../core/types.js';
 
 export type WorkerRequest =
   | { kind: 'messages'; messages: ChatMessage[] }

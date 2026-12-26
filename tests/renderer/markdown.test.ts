@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseBlocks, parseInline, plainSnippet, type Span } from './markdown.js';
+import { parseBlocks, parseInline, plainSnippet, type Span } from '../../src/renderer/markdown.js';
 
 const slice = (text: string, s: Span): string => text.slice(s.start, s.end);
 

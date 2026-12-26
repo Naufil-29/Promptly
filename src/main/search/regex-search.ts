@@ -3,8 +3,8 @@
 
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
-import { makeSnippet, type SearchHit, type SearchOptions } from '../core/search.js';
-import type { ChatMessage } from '../core/types.js';
+import { makeSnippet, type SearchHit, type SearchOptions } from '../../core/search.js';
+import type { ChatMessage } from '../../core/types.js';
 import type { WorkerRequest, WorkerResponse } from './regex-worker.js';
 
 export const REGEX_TIMEOUT_MS = 3000;

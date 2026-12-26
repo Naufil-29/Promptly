@@ -19,7 +19,7 @@ import { ALL_CHATS, ChatState } from './chat-state.js';
 import { getFocusedWindowTitle } from './focused-window.js';
 import { hasLegacyHook, installHook, isHookInstalled, LEGACY_DIR, PROMPTLY_DIR, uninstallHook } from './hook-installer.js';
 import { log, logFile } from './log.js';
-import { RegexSearcher } from './regex-search.js';
+import { RegexSearcher } from './search/regex-search.js';
 import { isTheme, loadSettings, saveSettings, type Settings, type Theme, type WindowBounds } from './settings.js';
 import { pickChat } from './tracker.js';
 import { setupUpdater } from './updater.js';
@@ -365,7 +365,7 @@ function createWindow(): void {
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
     show: false,           // show only when ready, to avoid a white flash
     webPreferences: {
-      preload: path.join(import.meta.dirname, 'preload.cjs'),
+      preload: path.join(import.meta.dirname, '../preload/preload.cjs'),
     },
   });
 
@@ -510,7 +510,7 @@ function changeHotkey(accelerator: string): string | null {
 
 function createTray(): void {
   // Electron picks tray@2x.png automatically on high-DPI screens
-  tray = new Tray(path.join(import.meta.dirname, '../../assets/tray.png'));
+  tray = new Tray(path.join(import.meta.dirname, '../../../assets/tray.png'));
   tray.setToolTip(`Promptly (${hotkeyLabel()})`);
   tray.on('click', toggleWindow);
   updateTrayMenu();

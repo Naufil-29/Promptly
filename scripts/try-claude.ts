@@ -1,4 +1,4 @@
-import { listChats, readChat } from '../adapters/claude.js';
+import { listChats, readChat } from '../src/adapters/claude.js';
 
 // Which project? The path given on the command line, or the current folder.
 const projectPath = process.argv[2] ?? process.cwd();

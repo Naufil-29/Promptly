@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { hasLegacyHook, hasNode, installHook, isHookInstalled, uninstallHook } from './hook-installer.js';
+import { hasLegacyHook, hasNode, installHook, isHookInstalled, uninstallHook } from '../../src/main/hook-installer.js';
 
 const temp = (): string => fs.mkdtempSync(path.join(os.tmpdir(), 'promptly-hook-'));
 

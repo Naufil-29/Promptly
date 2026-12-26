@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findSimilar, keyWords, stem } from './similar.js';
-import { search } from './search.js';
-import type { ChatMessage } from './types.js';
+import { findSimilar, keyWords, stem } from '../../src/core/similar.js';
+import { search } from '../../src/core/search.js';
+import type { ChatMessage } from '../../src/core/types.js';
 
 const msg = (id: string, text: string, role: 'user' | 'assistant' = 'assistant'): ChatMessage => ({ id, role, text, time: '' });
 

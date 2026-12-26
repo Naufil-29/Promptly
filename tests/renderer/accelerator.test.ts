@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { acceleratorLabel, toAccelerator, type KeyPress } from './accelerator.js';
+import { acceleratorLabel, toAccelerator, type KeyPress } from '../../src/renderer/accelerator.js';
 
 function press(code: string, mods: Partial<KeyPress> = {}): KeyPress {
   return { code, ctrlKey: false, altKey: false, shiftKey: false, metaKey: false, ...mods };

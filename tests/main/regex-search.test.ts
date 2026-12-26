@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { RegexSearcher, TOO_SLOW } from './regex-search.js';
-import type { ChatMessage } from '../core/types.js';
+import { RegexSearcher, TOO_SLOW } from '../../src/main/search/regex-search.js';
+import type { ChatMessage } from '../../src/core/types.js';
 
 const msgs: ChatMessage[] = [
   { id: '1', role: 'user', text: 'find the option here', time: '' },

@@ -1,5 +1,5 @@
-import { listChats, readChat } from '../adapters/claude.js';
-import { search, type SearchOptions } from '../core/search.js';
+import { listChats, readChat } from '../src/adapters/claude.js';
+import { search, type SearchOptions } from '../src/core/search.js';
 
 // Usage: npm run try:search -- <query> [--case] [--word] [--regex] [--role=user|assistant]
 const args = process.argv.slice(2);

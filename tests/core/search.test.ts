@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { search } from './search.js';
-import type { ChatMessage } from './types.js';
+import { search } from '../../src/core/search.js';
+import type { ChatMessage } from '../../src/core/types.js';
 
 const messages: ChatMessage[] = [
   { id: '1', role: 'user', text: 'How does JSON schema work?', time: '' },
@@ -76,7 +76,7 @@ test('whole word still works with regexes that only work without the "u" flag', 
 });
 
 test('a search matching almost everything is counted fully but stores a limited number of positions', async () => {
-  const { MAX_STORED_MATCHES } = await import('./search.js');
+  const { MAX_STORED_MATCHES } = await import('../../src/core/search.js');
   const text = 'e'.repeat(1000);
   const msgs: ChatMessage[] = Array.from({ length: 400 }, (_, i) => ({ id: String(i), role: 'user', text, time: '' }));
   const r = search(msgs, 'e');

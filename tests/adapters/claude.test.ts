@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { ChatFile, listChatsInDir, parseLine, projectsDir, readLines } from './claude.js';
+import { ChatFile, listChatsInDir, parseLine, projectsDir, readLines } from '../../src/adapters/claude.js';
 
 function userLine(id: string, text: string): string {
   return JSON.stringify({
