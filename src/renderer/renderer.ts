@@ -293,7 +293,15 @@ function updateCounter(): void {
 async function runSearch(keepSelection = false): Promise<void> {
   const thisSearch = ++searchCount;
   const selectedId = hits[current]?.id;
-  const result = await withLoading('Searching…', () => window.searcher.search(queryInput.value, options));
+  let result: SearchSummary;
+  try {
+    result = await withLoading('Searching…', () => window.searcher.search(queryInput.value, options));
+  } catch (error) {
+    // The request itself failed (should never happen): say so, keep the old results on screen
+    console.error('Search failed', error);
+    if (thisSearch === searchCount) counter.textContent = 'Search failed. Try again.';
+    return;
+  }
 
   // While we waited, the user may have typed more: ignore this outdated answer
   if (thisSearch !== searchCount) return;
@@ -321,7 +329,7 @@ async function loadDetail(): Promise<void> {
   const index = current;
   const forSearch = searchId;
   if (index < 0) return;
-  const result = await window.searcher.getHitDetail(forSearch, index);
+  const result = await window.searcher.getHitDetail(forSearch, index).catch(() => null);
   // The user may have moved on to another result or search meanwhile
   if (!result || index !== current || forSearch !== searchId) return;
   detail = { ...result, index };
@@ -524,7 +532,7 @@ chatSelect.addEventListener('change', async () => {
 
 hookConnect.addEventListener('click', async () => {
   hookConnect.disabled = true;
-  const error = await window.searcher.installHook();
+  const error = await window.searcher.installHook().catch((e: unknown) => String(e));
   hookConnect.disabled = false;
   if (error) {
     hookBannerText.textContent = `Couldn't connect: ${error}`;
@@ -571,11 +579,21 @@ window.searcher.onChatUpdated(async () => {
   runSearch(true);
 });
 
+// A file dropped on the window must not open in it (main blocks it too; this also hides the "copy" cursor)
+for (const type of ['dragover', 'drop'] as const) {
+  document.addEventListener(type, (e) => e.preventDefault());
+}
+
+// Errors nobody caught: log them; the page keeps working
+window.addEventListener('unhandledrejection', (e) => console.error('Unhandled', e.reason));
+
 // First start: the loading screen is already visible (from index.html) until the chats are read
 const endStartup = beginLoading('Loading chats…');
 try {
   await refreshProjects();
   await refreshChatInfo();
+} catch (error) {
+  console.error('Start-up failed', error); // the next time the window opens tries again
 } finally {
   endStartup();
 }

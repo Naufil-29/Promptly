@@ -22,7 +22,8 @@ export interface Snippet {
 
 export interface SearchHit {
   message: ChatMessage;
-  ranges: MatchRange[]; // all matches inside message.text
+  ranges: MatchRange[]; // the matches inside message.text (all of them, unless the search hit MAX_STORED_MATCHES)
+  count: number;        // how many matches the message really has
   snippet: Snippet;
 }
 
@@ -39,20 +40,35 @@ function escapeRegex(text: string): string {
 }
 
 export function buildRegex(query: string, options: SearchOptions = {}): RegExp {
-  let pattern = options.useRegex ? query : escapeRegex(query);
-  if (options.wholeWord) pattern = `\\b(?:${pattern})\\b`;
+  const pattern = options.useRegex ? query : escapeRegex(query);
   const flags = options.matchCase ? 'g' : 'gi'; // g = find all, i = ignore case
-  return new RegExp(pattern, flags); // throws if the user's regex is broken
+  if (!options.wholeWord) return new RegExp(pattern, flags); // throws if the user's regex is broken
+
+  // Whole word: no letter or digit right before or after the match. "\b" only knows English
+  // letters, so "café" or "کتاب" never matched; \p{L} (any letter) works for every language.
+  try {
+    return new RegExp(`(?<![\\p{L}\\p{N}_])(?:${pattern})(?![\\p{L}\\p{N}_])`, flags + 'u');
+  } catch {
+    // Some regexes are only valid without the "u" flag: fall back to the English-only version
+    return new RegExp(`\\b(?:${pattern})\\b`, flags);
+  }
 }
 
+// Match positions are stored only up to this many per search. A search like "e" in a huge chat
+// would otherwise store millions of them and could run out of memory. Matches past the limit are
+// still COUNTED; their messages just keep their first match (enough for the list and the snippet).
+export const MAX_STORED_MATCHES = 300_000;
 
-export function findRanges(text: string, regex: RegExp): MatchRange[] {
+// keep = how many positions to store (the rest are only counted)
+export function findRanges(text: string, regex: RegExp, keep = Infinity): { ranges: MatchRange[]; count: number } {
   const ranges: MatchRange[] = [];
+  let count = 0;
   for (const m of text.matchAll(regex)) {
     if (m[0].length === 0) continue; // skip empty matches (e.g. regex "a*")
-    ranges.push({ start: m.index, end: m.index + m[0].length });
+    count++;
+    if (ranges.length < keep) ranges.push({ start: m.index, end: m.index + m[0].length });
   }
-  return ranges;
+  return { ranges, count };
 }
 
 
@@ -91,14 +107,17 @@ export function search(
   const hits: SearchHit[] = [];
   let totalMatches = 0;
 
+  let stored = 0;
   for (const message of messages) {
     if (role !== 'any' && message.role !== role) continue;
 
-    const ranges = findRanges(message.text, regex);
-    if (ranges.length === 0) continue;
+    // Past the storage limit, keep just 1 position per message (for its snippet)
+    const { ranges, count } = findRanges(message.text, regex, Math.max(1, MAX_STORED_MATCHES - stored));
+    if (count === 0) continue;
 
-    hits.push({ message, ranges, snippet: makeSnippet(message.text, ranges) });
-    totalMatches += ranges.length;
+    hits.push({ message, ranges, count, snippet: makeSnippet(message.text, ranges) });
+    totalMatches += count;
+    stored += ranges.length;
   }
 
   // Similar messages too, except in regex mode (a pattern has no "words" to compare)

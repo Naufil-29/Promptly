@@ -2,7 +2,12 @@
 // "main.ts - SearcheR - Visual Studio Code". Windows only for now;
 // on other systems it returns null and SearcheR uses its other signals.
 
-import koffi from 'koffi';
+// koffi (a native library for calling Windows functions) is loaded only when first needed,
+// and inside try/catch: if it can't load on some computer (blocked by antivirus, an unusual
+// CPU, a missing system file…), SearcheR still starts and simply skips this signal.
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 
 type TitleReader = () => string;
 
@@ -11,6 +16,7 @@ let readTitle: TitleReader | null | undefined; // undefined = not set up yet, nu
 function setup(): TitleReader | null {
   if (process.platform !== 'win32') return null;
   try {
+    const koffi = require('koffi') as typeof import('koffi');
     const user32 = koffi.load('user32.dll');
     const GetForegroundWindow = user32.func('void* __stdcall GetForegroundWindow()');
     const GetWindowTextW = user32.func(

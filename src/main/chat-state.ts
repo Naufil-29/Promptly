@@ -23,36 +23,50 @@ export class ChatState {
   private watcher: fs.FSWatcher | null = null;
   private pending = new Set<string>();         // files changed but not read yet
   private timer: ReturnType<typeof setTimeout> | undefined;
+  // Every open() gets a new ticket. When two switches overlap (the hook switches chat while
+  // you pick one by hand), only the newest one may change what's shown, so the older one stops.
+  private ticket = 0;
 
-  // `onChange` is called whenever the messages change because the file grew
-  constructor(private onChange: () => void) {}
+  // `onChange` is called whenever the messages change because the file grew.
+  // `onError` gets problems from the background updates (they have nobody else to tell).
+  constructor(
+    private onChange: () => void,
+    private onError: (error: unknown) => void = () => {},
+  ) {}
 
   // Switch to a project + chat (chatId = ALL_CHATS for every chat in the project)
   async open(projectDir: string, chatId: string, reason: SelectionReason): Promise<void> {
+    const ticket = ++this.ticket;
+    const chats = await listChatsInDir(projectDir);
+    if (ticket !== this.ticket) return; // a newer switch started meanwhile: it wins
+
     if (projectDir !== this.projectDir) {
       this.projectDir = projectDir;
       this.files.clear();
       this.watch(projectDir);
     }
-    this.chats = await listChatsInDir(projectDir);
+    this.chats = chats;
     this.selectedId = chatId;
     this.reason = reason;
-    await this.refreshMessages();
+    await this.refreshMessages(ticket);
   }
 
   // Reload only what's needed and rebuild `messages` for the current selection
-  private async refreshMessages(): Promise<void> {
+  private async refreshMessages(ticket = this.ticket): Promise<void> {
     if (this.selectedId === ALL_CHATS) {
       const all: ChatMessage[] = [];
       for (const chat of this.chats) {
         const file = await this.read(chat.filePath);
         for (const m of file.messages) all.push({ ...m, chatTitle: chat.title });
       }
+      if (ticket !== this.ticket) return;
       // ISO dates sort correctly as plain text
       this.messages = all.sort((a, b) => a.time.localeCompare(b.time));
     } else {
       const chat = this.chats.find((c) => c.id === this.selectedId);
-      this.messages = chat ? (await this.read(chat.filePath)).messages : [];
+      const messages = chat ? (await this.read(chat.filePath)).messages : [];
+      if (ticket !== this.ticket) return;
+      this.messages = messages;
     }
   }
 
@@ -93,7 +107,9 @@ export class ChatState {
         this.pending.add(path.join(dir, filename.toString()));
         // Claude Code writes several lines at once: wait until it pauses, then read once
         clearTimeout(this.timer);
-        this.timer = setTimeout(() => void this.applyChanges(), 150);
+        this.timer = setTimeout(() => {
+          this.applyChanges().catch((error: unknown) => this.onError(error)); // retried on the next change
+        }, 150);
       });
       this.watcher.on('error', () => {
         this.watcher?.close();
@@ -114,15 +130,21 @@ export class ChatState {
 
     if (isNewChat || affectsSelection) {
       if (!this.projectDir) return;
-      this.chats = await listChatsInDir(this.projectDir); // new chats + fresh titles
+      const ticket = this.ticket;
+      const chats = await listChatsInDir(this.projectDir); // new chats + fresh titles
+      if (ticket !== this.ticket) return; // you switched chats meanwhile
+      this.chats = chats;
       const before = this.messages.length;
-      await this.refreshMessages();
+      await this.refreshMessages(ticket);
+      if (ticket !== this.ticket) return;
       if (isNewChat || this.messages.length !== before) this.onChange();
     }
   }
 
   dispose(): void {
+    this.ticket++; // anything still running stops changing state
     this.watcher?.close();
+    this.watcher = null;
     clearTimeout(this.timer);
   }
 }

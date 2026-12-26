@@ -8,24 +8,47 @@ import {
   Menu,
   nativeTheme,
   screen,
+  shell,
   Tray,
 } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { listChatsInDir, listProjectDirs, projectPathOf } from '../adapters/claude.js';
-import { makeSnippet, search, type SearchHit, type SearchOptions } from '../core/search.js';
+import { buildRegex, makeSnippet, search, type SearchHit, type SearchOptions } from '../core/search.js';
 import { ALL_CHATS, ChatState } from './chat-state.js';
 import { getFocusedWindowTitle } from './focused-window.js';
 import { installHook, isHookInstalled, SEARCHER_DIR, uninstallHook } from './hook-installer.js';
+import { log, logFile } from './log.js';
+import { RegexSearcher } from './regex-search.js';
 import { isTheme, loadSettings, saveSettings, type Settings, type Theme, type WindowBounds } from './settings.js';
 import { pickChat } from './tracker.js';
 
 const HOOK_SOURCE = path.join(import.meta.dirname, '../hooks/claude-hook.cjs');
 
+// ---------- Safety net ----------
+// Any error nobody caught ends up here: it's written to the log file instead of crashing the app
+// or showing Electron's "A JavaScript error occurred" box. The app keeps running.
+process.on('uncaughtException', (error) => log.error('Uncaught error', error));
+process.on('unhandledRejection', (reason) => log.error('Unhandled promise rejection', reason));
+
 let settings: Settings; // loaded at startup (Part 8)
 let win: BrowserWindow | null = null;
 let tray: Tray | null = null; // kept in a variable so it isn't garbage-collected (the icon would vanish)
 let isQuitting = false;
+
+// Send a message to the page, but only if the window still exists
+// (during Quit it's already gone, and sending to it would throw)
+function send(channel: string): void {
+  if (win && !win.isDestroyed() && !win.webContents.isDestroyed()) win.webContents.send(channel);
+}
+
+// Chat switches (hook, hotkey, dropdowns) run one at a time, so two can never mix
+let chatLock: Promise<unknown> = Promise.resolve();
+function withChatLock<T>(work: () => Promise<T>): Promise<T> {
+  const run = chatLock.then(work, work);
+  chatLock = run.catch(() => {});
+  return run;
+}
 
 // "CommandOrControl+Alt+F" → "Ctrl+Alt+F"
 function hotkeyLabel(accelerator = settings.hotkey): string {
@@ -34,14 +57,19 @@ function hotkeyLabel(accelerator = settings.hotkey): string {
 
 // ---------- Which chat we're searching (Part 6) ----------
 
-const chat = new ChatState(() => notifyChatUpdated()); // called when the chat file grows (Part 7)
+// notifyChatUpdated: called when the chat file grows (Part 7)
+const chat = new ChatState(() => notifyChatUpdated(), (error) => log.warn('Live update failed (retried on the next change)', error));
 
 let lastAutoPick: string | null = null;     // the chat file the signals picked last time
 let lastFocusedTitle: string | null = null; // the window the user came from
 
 // Ask the tracker which chat the user means, and switch to it.
 // If the user picked a chat by hand, keep it, unless the signals now point somewhere new.
-async function autoSelect(focusedTitle: string | null): Promise<boolean> {
+function autoSelect(focusedTitle: string | null): Promise<boolean> {
+  return withChatLock(() => autoSelectNow(focusedTitle));
+}
+
+async function autoSelectNow(focusedTitle: string | null): Promise<boolean> {
   const pick = await pickChat(focusedTitle);
   if (!pick) return false;
   if (chat.reason === 'manual' && pick.filePath === lastAutoPick) return false;
@@ -56,25 +84,37 @@ async function autoSelect(focusedTitle: string | null): Promise<boolean> {
 }
 
 function notifyChatUpdated(): void {
-  win?.webContents.send('chat:updated');
+  send('chat:updated');
 }
 
 // The hook rewrote ~/.searcher/active.json: you typed in (or opened) a chat.
 // While the window is open, follow it, unless you picked a chat by hand.
+let activeWatcher: fs.FSWatcher | null = null;
+
 function watchActiveFile(): void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     fs.mkdirSync(SEARCHER_DIR, { recursive: true });
-    fs.watch(SEARCHER_DIR, (_event, filename) => {
+    activeWatcher = fs.watch(SEARCHER_DIR, (_event, filename) => {
       if (filename?.toString() !== 'active.json') return;
       clearTimeout(timer);
       timer = setTimeout(async () => {
-        if (!win?.isVisible() || chat.reason === 'manual') return;
-        if (await autoSelect(lastFocusedTitle)) notifyChatUpdated();
+        if (!win || win.isDestroyed() || !win.isVisible() || chat.reason === 'manual') return;
+        try {
+          if (await autoSelect(lastFocusedTitle)) notifyChatUpdated();
+        } catch (error) {
+          log.warn('Following the active chat failed', error);
+        }
       }, 200);
     });
-  } catch {
+    activeWatcher.on('error', (error) => {
+      log.warn('Stopped watching ~/.searcher', error);
+      activeWatcher?.close();
+      activeWatcher = null;
+    });
+  } catch (error) {
     // can't watch: the active chat is still checked every time the window opens
+    log.warn('Could not watch ~/.searcher', error);
   }
 }
 
@@ -121,9 +161,26 @@ type ListedHit = SearchHit & { similar?: { matched: number; total: number } };
 let lastHits: ListedHit[] = [];
 let lastSearchId = 0;
 
-function runSearch(query: string, options: SearchOptions): SearchSummary {
+// Regex searches run in a background thread that is stopped if it takes too long (Part: hardening)
+const regexSearcher = new RegexSearcher();
+
+async function runSearch(query: string, options: SearchOptions): Promise<SearchSummary> {
   const id = ++lastSearchId;
-  const result = search(chat.messages, query, options);
+  let result: ReturnType<typeof search>;
+  if (options.useRegex && query.trim() !== '') {
+    try {
+      buildRegex(query, options); // a broken regex is reported right away (compiling it is always fast)
+      const regex = await regexSearcher.search(chat.messages, query, options);
+      result = regex.ok ? { ...regex, similar: [] } : regex;
+    } catch {
+      result = { ok: false, error: 'Invalid regular expression' };
+    }
+  } else {
+    // Plain text can't be "catastrophic": search right here (fast, ~0.15 s for 20,000 messages)
+    result = search(chat.messages, query, options);
+  }
+  if (id !== lastSearchId) return { ok: false, error: 'Cancelled', searchId: id }; // a newer search started
+
   if (!result.ok) {
     lastHits = [];
     return { ok: false, error: result.error, searchId: id };
@@ -133,6 +190,7 @@ function runSearch(query: string, options: SearchOptions): SearchSummary {
     ...result.similar.map((s) => ({
       message: s.message,
       ranges: s.ranges,
+      count: s.ranges.length,
       snippet: makeSnippet(s.message.text, s.ranges),
       similar: { matched: s.matched, total: s.total },
     })),
@@ -147,7 +205,7 @@ function runSearch(query: string, options: SearchOptions): SearchSummary {
       time: hit.message.time,
       chatTitle: hit.message.chatTitle,
       snippet: hit.snippet,
-      matchCount: hit.ranges.length,
+      matchCount: hit.count,
       similar: hit.similar,
     })),
   };
@@ -231,24 +289,28 @@ function registerSettingsIpc(): void {
 function registerIpc(): void {
   ipcMain.handle('chat:info', () => chatInfo());
 
-  ipcMain.handle('chat:select', async (_event, id: unknown) => {
-    if (typeof id !== 'string' || !chat.projectDir) return;
-    if (id !== ALL_CHATS && !chat.chats.some((c) => c.id === id)) return;
-    await chat.open(chat.projectDir, id, 'manual');
-  });
+  ipcMain.handle('chat:select', (_event, id: unknown) =>
+    withChatLock(async () => {
+      if (typeof id !== 'string' || !chat.projectDir) return;
+      if (id !== ALL_CHATS && !chat.chats.some((c) => c.id === id)) return;
+      await chat.open(chat.projectDir, id, 'manual');
+    }),
+  );
 
   // Another project, picked from the dropdown: open its newest chat.
   // It counts as picked by hand, so the hook won't switch away from it while you're looking.
   ipcMain.handle('projects:list', () => listProjects());
 
-  ipcMain.handle('project:select', async (_event, dir: unknown) => {
-    if (typeof dir !== 'string') return;
-    if (!(await listProjectDirs()).some((p) => p.dir === dir)) return; // only real project folders
-    const chats = await listChatsInDir(dir);
-    await chat.open(dir, chats[0]?.id ?? ALL_CHATS, 'manual');
-  });
+  ipcMain.handle('project:select', (_event, dir: unknown) =>
+    withChatLock(async () => {
+      if (typeof dir !== 'string') return;
+      if (!(await listProjectDirs()).some((p) => p.dir === dir)) return; // only real project folders
+      const chats = await listChatsInDir(dir);
+      await chat.open(dir, chats[0]?.id ?? ALL_CHATS, 'manual');
+    }),
+  );
 
-  ipcMain.handle('search', (_event, query: unknown, options: unknown): SearchSummary => {
+  ipcMain.handle('search', async (_event, query: unknown, options: unknown): Promise<SearchSummary> => {
     // Never trust data from the page: check it first
     if (typeof query !== 'string' || typeof options !== 'object' || options === null) {
       return { ok: false, error: 'Bad request', searchId: 0 };
@@ -340,7 +402,30 @@ function createWindow(): void {
     }
   });
 
-  win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'));
+  // The page must stay SearcheR's page: a file dropped on the window, or any link, would
+  // otherwise replace it. New windows are refused too.
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Ctrl + mouse wheel would zoom the page and break the layout: keep it at 100%
+  win.webContents.on('zoom-changed', () => win?.webContents.setZoomLevel(0));
+  // (pinch zoom too; this only works once the page has loaded, and again after every reload)
+  win.webContents.on('did-finish-load', () => {
+    win?.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+  });
+
+  // If the page crashes (out of memory, GPU driver problem…), load it again instead of
+  // leaving an empty window
+  win.webContents.on('render-process-gone', (_event, details) => {
+    log.error('The window crashed', details);
+    if (!isQuitting && details.reason !== 'clean-exit') win?.reload();
+  });
+  win.webContents.on('unresponsive', () => log.warn('The window stopped responding'));
+
+  win.on('closed', () => {
+    win = null;
+  });
+
+  void win.loadFile(path.join(import.meta.dirname, '../renderer/index.html'));
 }
 
 // focusedTitle = the window the user was in before SearcheR opened (null if unknown)
@@ -350,11 +435,13 @@ async function showWindow(focusedTitle: string | null): Promise<void> {
   win.show();
   win.focus();
   // Picking the chat can take a moment with big chats: the page shows its loading screen meanwhile
-  win.webContents.send('chat:loading');
+  send('chat:loading');
   try {
     await autoSelect(focusedTitle);
+  } catch (error) {
+    log.warn('Picking the active chat failed', error); // the window still opens, on the last chat
   } finally {
-    win.webContents.send('window:shown');
+    send('window:shown');
   }
 }
 
@@ -364,7 +451,7 @@ function hideWindow(): void {
 
 async function openSettings(): Promise<void> {
   await showWindow(null);
-  win?.webContents.send('settings:open');
+  send('settings:open');
 }
 
 // The window the user is in, ignoring SearcheR's own window
@@ -457,6 +544,7 @@ function updateTrayMenu(): void {
       click: (item) => setStartAtLogin(item.checked),
     },
     { type: 'separator' },
+    { label: 'Open log file', click: () => void shell.openPath(logFile()) },
     { label: 'Quit SearcheR', click: () => app.quit() },
   ]);
 
@@ -471,21 +559,32 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => showWindow(null));
 
+  // Each start-up step is protected on its own: if one fails (a locked chat file, a missing
+  // library…), it's logged and the rest still runs. Above all, the window and the tray icon must
+  // always appear, or SearcheR would run invisibly and block every new launch.
+  const step = async (name: string, work: () => unknown): Promise<void> => {
+    try {
+      await work();
+    } catch (error) {
+      log.error(`Start-up step "${name}" failed`, error);
+    }
+  };
+
   app.whenReady().then(async () => {
+    settings = loadSettings(); // never throws: a broken file means defaults
+    Menu.setApplicationMenu(null); // no hidden menu shortcuts (Ctrl+R reload, Ctrl+Shift+I developer tools…)
+
     // Whatever was focused when SearcheR started (usually the editor you ran it from)
-    lastFocusedTitle = userWindowTitle();
-
-    settings = loadSettings();
-    nativeTheme.themeSource = settings.theme;
-    hookInstalled = await isHookInstalled();
-
-    registerIpc();
-    await autoSelect(lastFocusedTitle);
-    watchActiveFile();
-    createWindow();
-    createTray();
-    registerHotkey();
-    if (hotkeyError) console.warn(`SearcheR: ${hotkeyError}`);
+    await step('read the focused window', () => { lastFocusedTitle = userWindowTitle(); });
+    await step('apply the theme', () => { nativeTheme.themeSource = settings.theme; });
+    await step('check the Claude Code hook', async () => { hookInstalled = await isHookInstalled(); });
+    await step('listen to the window', () => registerIpc());
+    await step('pick the active chat', () => autoSelect(lastFocusedTitle));
+    await step('watch for chat switches', () => watchActiveFile());
+    await step('create the window', () => createWindow());
+    await step('create the tray icon', () => createTray());
+    await step('register the hotkey', () => registerHotkey());
+    if (hotkeyError) log.warn(hotkeyError);
   });
 
   app.on('before-quit', () => {
@@ -495,6 +594,8 @@ if (!app.requestSingleInstanceLock()) {
   app.on('will-quit', () => {
     globalShortcut.unregisterAll(); // give the hotkey back to the system
     chat.dispose();
+    activeWatcher?.close();
+    regexSearcher.dispose();
   });
 
   // Keep running in the tray when the window is gone (the default would quit)
