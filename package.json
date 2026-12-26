@@ -1,7 +1,7 @@
 {
   "name": "promptly",
   "productName": "Promptly",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Ctrl+F search for your AI chats",
   "main": "dist/src/main/main.js",
   "scripts": {
@@ -13,7 +13,9 @@
     "try:search": "tsc && node dist/scripts/try-search.js",
     "dist": "npm run build && electron-builder --win --publish never",
     "release:check": "npm test && npm run dist",
-    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\""
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
+    "publish": "npm run build && electron-builder --win --publish never && node scripts/publish.mjs",
+    "release": "npm test && npm version patch --no-git-tag-version && npm run publish"
   },
   "keywords": [],
   "author": "Naufil-29",
@@ -43,8 +45,8 @@
     },
     "publish": {
       "provider": "github",
-      "owner": "YOUR_GITHUB_USERNAME",
-      "repo": "YOUR_REPO_NAME"
+      "owner": "Naufil-29",
+      "repo": "Promptly"
     }
   },
   "type": "module",

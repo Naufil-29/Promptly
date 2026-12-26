@@ -84,7 +84,7 @@ body {
 }
 .titlebar button,
 .titlebar select { -webkit-app-region: no-drag; } /* must stay clickable */
-.logo { width: 18px; height: 18px; flex: none; margin-right: 2px; }
+.logo { width: 20px; height: 20px; flex: none; margin-right: 2px; }
 /* Project and chat dropdowns: about half the bar together, so it doesn't look stretched */
 .project-select {
   flex: 0 1 auto;

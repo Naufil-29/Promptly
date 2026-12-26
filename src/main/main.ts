@@ -351,13 +351,20 @@ function isOnScreen(bounds: WindowBounds): boolean {
   );
 }
 
+// The size on first start: just wide enough for results on the left and the message on the right
+const DEFAULT_WIDTH = 640;
+const DEFAULT_HEIGHT = 460;
+
 function createWindow(): void {
   const saved = settings.bounds && isOnScreen(settings.bounds) ? settings.bounds : null;
 
   win = new BrowserWindow({
-    width: 900,            // wide: results on the left, the message on the right
-    height: 580,
-    minWidth: 320,
+    // The saved place and size go in here, not in a later call: moving a window to a
+    // monitor with a different scaling (e.g. 125% → 100%) after it is created makes
+    // Windows resize it, so it got smaller on every start.
+    ...(saved ?? { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT }),
+    useContentSize: true,
+    minWidth: 420,
     minHeight: 240,
     frame: false,          // no system title bar: we draw our own
     alwaysOnTop: true,     // float above VS Code
@@ -369,8 +376,11 @@ function createWindow(): void {
     },
   });
 
-  // Put it back where it was
-  if (saved) win.setContentBounds(saved);
+  // Safety net: if Windows still gave it another size, ask once more (now it is on the right monitor)
+  if (saved) {
+    const got = win.getContentBounds();
+    if (Math.abs(got.width - saved.width) > 2 || Math.abs(got.height - saved.height) > 2) win.setContentBounds(saved);
+  }
 
   // Started by "Start at login"? Stay hidden until the hotkey is pressed.
   const startHidden = process.argv.includes('--hidden');
