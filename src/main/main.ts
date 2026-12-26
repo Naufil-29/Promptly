@@ -238,7 +238,7 @@ function settingsView(): SettingsView {
     hotkeyLabel: hotkeyLabel(),
     hotkeyError,
     theme: settings.theme,
-    startAtLogin: app.getLoginItemSettings().openAtLogin,
+    startAtLogin: app.getLoginItemSettings({ args: LOGIN_ARGS }).openAtLogin,
     startAtLoginAvailable: app.isPackaged,
     hookInstalled,
   };
@@ -251,10 +251,13 @@ function setTheme(theme: Theme): void {
   win?.setBackgroundColor(nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff');
 }
 
+// Windows only reports "on" when it is asked with the same arguments that were saved
+const LOGIN_ARGS = ['--hidden'];
+
 function setStartAtLogin(enabled: boolean): void {
   // Only works for the installed app: in development, Windows would start
   // a bare Electron instead of Promptly. (Part 9 builds the installer.)
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled, args: ['--hidden'] });
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: enabled, args: LOGIN_ARGS });
 }
 
 function registerSettingsIpc(): void {
@@ -540,7 +543,7 @@ function updateTrayMenu(): void {
       label: app.isPackaged ? 'Start at login' : 'Start at login (after install)',
       type: 'checkbox',
       enabled: app.isPackaged,
-      checked: app.getLoginItemSettings().openAtLogin,
+      checked: app.getLoginItemSettings({ args: LOGIN_ARGS }).openAtLogin,
       click: (item) => setStartAtLogin(item.checked),
     },
     { type: 'separator' },
