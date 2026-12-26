@@ -599,3 +599,48 @@ try {
 }
 render();
 queryInput.focus();
+
+// ---------- 10. Updates (Part 9) ----------
+
+const updateBanner = byId('update-banner');
+const updateText = byId('update-text');
+const updateBtn = byId<HTMLButtonElement>('update-btn');
+let updateState: UpdateStatus['state'] | null = null;
+
+function showUpdate(status: UpdateStatus | null): void {
+  if (!status) return;
+  updateState = status.state;
+  updateBanner.hidden = false;
+  updateBtn.disabled = status.state === 'downloading';
+
+  if (status.state === 'available') {
+    updateText.textContent = `Promptly ${status.version} is available.`;
+    updateBtn.textContent = 'Update';
+  } else if (status.state === 'downloading') {
+    updateText.textContent = `Downloading the update… ${status.percent}%`;
+    updateBtn.textContent = 'Downloading…';
+  } else if (status.state === 'ready') {
+    updateText.textContent = `Promptly ${status.version} is ready. Restart to finish updating.`;
+    updateBtn.textContent = 'Restart now';
+  } else {
+    updateText.textContent = "The update couldn't be downloaded.";
+    updateBtn.textContent = 'Try again';
+  }
+}
+
+updateBtn.addEventListener('click', () => {
+  if (updateState === 'ready') {
+    window.promptly.installUpdate();
+  } else {
+    showUpdate({ state: 'downloading', percent: 0 });
+    void window.promptly.downloadUpdate();
+  }
+});
+
+// "Later": hide it for now. A downloaded update still installs when the app quits.
+byId('update-later').addEventListener('click', () => {
+  updateBanner.hidden = true;
+});
+
+window.promptly.onUpdateStatus(showUpdate);
+showUpdate(await window.promptly.getUpdateStatus().catch(() => null));

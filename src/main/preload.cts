@@ -30,6 +30,14 @@ const api: PromptlyAPI = {
   onOpenSettings: (callback) => {
     ipcRenderer.on('settings:open', () => callback());
   },
+
+  // Updates (Part 9)
+  getUpdateStatus: () => ipcRenderer.invoke('update:get'),
+  downloadUpdate: () => ipcRenderer.invoke('update:download'),
+  installUpdate: () => ipcRenderer.send('update:install'),
+  onUpdateStatus: (callback) => {
+  ipcRenderer.on('update:status', (_event, status) => callback(status));
+  },
 };
 
 contextBridge.exposeInMainWorld('promptly', api);

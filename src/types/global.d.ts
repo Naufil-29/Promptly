@@ -73,6 +73,13 @@ declare global {
     settings: SettingsView;
   }
 
+    // ----- Updates (Part 9) -----
+  type UpdateStatus =
+    | { state: 'available'; version: string }
+    | { state: 'downloading'; percent: number }
+    | { state: 'ready'; version: string }
+    | { state: 'error' };
+
   // Everything the preload hands to the page
   interface PromptlyAPI {
     getChatInfo(): Promise<ChatInfo>;
@@ -91,6 +98,10 @@ declare global {
     onWindowShown(callback: () => void): void;
     onChatUpdated(callback: () => void): void;
     onOpenSettings(callback: () => void): void;
+    getUpdateStatus(): Promise<UpdateStatus | null>;
+    downloadUpdate(): Promise<void>;
+    installUpdate(): void;
+    onUpdateStatus(callback: (status: UpdateStatus) => void): void;
   }
 
   interface Window {

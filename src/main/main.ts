@@ -22,6 +22,7 @@ import { log, logFile } from './log.js';
 import { RegexSearcher } from './regex-search.js';
 import { isTheme, loadSettings, saveSettings, type Settings, type Theme, type WindowBounds } from './settings.js';
 import { pickChat } from './tracker.js';
+import { setupUpdater } from './updater.js';
 
 const HOOK_SOURCE = path.join(import.meta.dirname, '../hooks/claude-hook.cjs');
 
@@ -596,6 +597,7 @@ if (!app.requestSingleInstanceLock()) {
     await step('create the window', () => createWindow());
     await step('create the tray icon', () => createTray());
     await step('register the hotkey', () => registerHotkey());
+    await step('set up updates', () => setupUpdater(() => win, ()=> { isQuitting = true }));
     if (hotkeyError) log.warn(hotkeyError);
   });
 
