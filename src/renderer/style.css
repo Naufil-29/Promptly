@@ -204,7 +204,8 @@ select:focus { border-color: var(--accent); outline: none; }
   animation: fade-in 0.15s ease-out;
 }
 .loading[hidden] { display: none; }
-.loading-logo { width: 84px; height: 84px; }
+.loading-logo { width: 112px; height: 112px; --s: 0.62; } /* --s: speed of the logo animation (see logo.css) */
+.defs-only { position: absolute; width: 0; height: 0; overflow: hidden; }
 .loading-text { margin: 0; color: var(--muted); font-size: 12px; }
 
 /* Three dots: each one lights up blue in turn */

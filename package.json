@@ -1,7 +1,7 @@
 {
   "name": "promptly",
   "productName": "Promptly",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Ctrl+F search for your AI chats",
   "main": "dist/src/main/main.js",
   "scripts": {

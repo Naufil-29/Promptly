@@ -6,25 +6,40 @@
         content="default-src 'self'; script-src 'self'; style-src 'self'" />
   <title>Promptly</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="logo.css" />
 </head>
 <body>
+  <!-- Shared drawing parts for the logos below (gradients and the lens clip) -->
+  <svg class="defs-only" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="lg-tile" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2535" /><stop offset="1" stop-color="#090c12" /></linearGradient>
+      <linearGradient id="lg-blue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#52c4ff" /><stop offset=".55" stop-color="#1f9cf0" /><stop offset="1" stop-color="#0a6cc0" /></linearGradient>
+      <linearGradient id="lg-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5cc8ff" stop-opacity=".22" /><stop offset="1" stop-color="#1f9cf0" stop-opacity=".05" /></linearGradient>
+      <radialGradient id="lg-eye" cx=".4" cy=".3" r=".9"><stop offset="0" stop-color="#ffe566" /><stop offset="1" stop-color="#ffc400" /></radialGradient>
+      <clipPath id="lg-clip"><circle cx="112" cy="112" r="52" /></clipPath>
+    </defs>
+  </svg>
   <!-- Custom title bar: you drag the window by this -->
   <header class="titlebar">
-    <!-- The Promptly logo: the same blue magnifier as the tray icon -->
-    <svg class="logo" viewBox="0 0 32 32" aria-label="Promptly">
-      <defs>
-        <linearGradient id="logo-blue" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stop-color="#1F9CF0" />
-          <stop offset="1" stop-color="#0065A9" />
-        </linearGradient>
-      </defs>
-      <circle cx="13" cy="13" r="8.25" fill="none" stroke="url(#logo-blue)" stroke-width="3.5" />
-      <line x1="20" y1="20" x2="28.5" y2="28.5" stroke="url(#logo-blue)" stroke-width="4.6" stroke-linecap="round" />
-      <!-- the two eyes inside the lens -->
-      <ellipse cx="10.1" cy="13" rx="2.225" ry="3.025" fill="#FFD21F" stroke="#141414" stroke-width="0.55" />
-      <circle cx="10.55" cy="13.35" r="1" fill="#808080" />
-      <ellipse cx="15.9" cy="13" rx="2.225" ry="3.025" fill="#FFD21F" stroke="#141414" stroke-width="0.55" />
-      <circle cx="16.35" cy="13.35" r="1" fill="#808080" />
+    <!-- The Promptly logo: the app icon (a magnifier with two eyes on a dark tile) -->
+    <svg class="logo" viewBox="0 0 256 256" aria-label="Promptly">
+      <rect class="al-tile" x="8" y="8" width="240" height="240" rx="58" fill="url(#lg-tile)" />
+      <rect x="9" y="9" width="238" height="238" rx="57" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2" />
+      <g class="al-lens-grp">
+        <circle class="al-glass" cx="112" cy="112" r="52" fill="url(#lg-glass)" />
+        <circle class="al-ring" cx="112" cy="112" r="62" fill="none" stroke="url(#lg-blue)" stroke-width="19" transform="rotate(-90 112 112)" />
+        <line class="al-handle" x1="158" y1="158" x2="204" y2="204" stroke="url(#lg-blue)" stroke-width="26" stroke-linecap="round" />
+        <g clip-path="url(#lg-clip)">
+          <path d="M66 86 Q80 60 112 58" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="5" stroke-linecap="round" />
+        </g>
+        <!-- the two eyes inside the lens -->
+        <g class="al-eye"><ellipse cx="92" cy="112" rx="15" ry="21" fill="url(#lg-eye)" /></g>
+        <g class="al-eye"><ellipse cx="132" cy="112" rx="15" ry="21" fill="url(#lg-eye)" /></g>
+        <g class="al-pupils">
+          <circle cx="95" cy="115" r="7" fill="#3d3d3d" /><circle cx="97" cy="112.5" r="2.2" fill="#fff" opacity=".9" />
+          <circle cx="135" cy="115" r="7" fill="#3d3d3d" /><circle cx="137" cy="112.5" r="2.2" fill="#fff" opacity=".9" />
+        </g>
+      </g>
     </svg>
     <!-- Which project: every project with chats, recent ones first (filled in by renderer.ts) -->
     <select id="project-select" class="project-select" title="Which project"></select>
@@ -93,18 +108,30 @@
       <ul id="results" class="results"></ul>
       <article id="detail" class="detail" hidden></article>
 
-      <!-- Loading screen: big logo + three dots lighting up blue one by one.
+      <!-- Loading screen: the animated logo (eyes open, look around, find it) + three dots lighting up blue one by one.
            Visible at start; renderer.ts hides it and shows it again only when something is slow. -->
       <div id="loading" class="loading" role="status">
-        <svg class="loading-logo" viewBox="0 0 32 32" aria-hidden="true">
-          <circle cx="13" cy="13" r="8.25" fill="none" stroke="url(#logo-blue)" stroke-width="3.5" />
-          <line x1="20" y1="20" x2="28.5" y2="28.5" stroke="url(#logo-blue)" stroke-width="4.6" stroke-linecap="round" />
-          <!-- the two eyes inside the lens -->
-          <ellipse cx="10.1" cy="13" rx="2.225" ry="3.025" fill="#FFD21F" stroke="#141414" stroke-width="0.55" />
-          <circle cx="10.55" cy="13.35" r="1" fill="#808080" />
-          <ellipse cx="15.9" cy="13" rx="2.225" ry="3.025" fill="#FFD21F" stroke="#141414" stroke-width="0.55" />
-          <circle cx="16.35" cy="13.35" r="1" fill="#808080" />
-        </svg>
+        <svg class="loading-logo al-go" viewBox="0 0 256 256" aria-hidden="true">
+      <rect class="al-tile" x="8" y="8" width="240" height="240" rx="58" fill="url(#lg-tile)" />
+      <rect x="9" y="9" width="238" height="238" rx="57" fill="none" stroke="#fff" stroke-opacity=".08" stroke-width="2" />
+      <g class="al-lens-grp">
+        <circle class="al-ripple" cx="112" cy="112" r="62" fill="none" stroke="#52c4ff" stroke-width="3" />
+        <circle class="al-glass" cx="112" cy="112" r="52" fill="url(#lg-glass)" />
+        <circle class="al-ring" cx="112" cy="112" r="62" fill="none" stroke="url(#lg-blue)" stroke-width="19" transform="rotate(-90 112 112)" />
+        <line class="al-handle" x1="158" y1="158" x2="204" y2="204" stroke="url(#lg-blue)" stroke-width="26" stroke-linecap="round" />
+        <g clip-path="url(#lg-clip)">
+          <path d="M66 86 Q80 60 112 58" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="5" stroke-linecap="round" />
+          <g class="al-glint"><rect x="40" y="40" width="26" height="150" fill="#fff" opacity=".22" transform="rotate(25 112 112)" /></g>
+        </g>
+        <!-- the two eyes inside the lens -->
+        <g class="al-eye"><ellipse cx="92" cy="112" rx="15" ry="21" fill="url(#lg-eye)" /></g>
+        <g class="al-eye"><ellipse cx="132" cy="112" rx="15" ry="21" fill="url(#lg-eye)" /></g>
+        <g class="al-pupils">
+          <circle cx="95" cy="115" r="7" fill="#3d3d3d" /><circle cx="97" cy="112.5" r="2.2" fill="#fff" opacity=".9" />
+          <circle cx="135" cy="115" r="7" fill="#3d3d3d" /><circle cx="137" cy="112.5" r="2.2" fill="#fff" opacity=".9" />
+        </g>
+      </g>
+    </svg>
         <div class="dots" aria-hidden="true"><span></span><span></span><span></span></div>
         <p id="loading-text" class="loading-text">Loading chats…</p>
       </div>

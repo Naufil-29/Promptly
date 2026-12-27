@@ -1,0 +1,56 @@
+/* Promptly logo animation (same as the website). The loading screen plays it each time it appears.
+   Speed: set --s on the svg in style.css (1 = about 4 seconds). */
+.al-go .al-tile { animation: al-tile-in calc(0.7s * var(--s, 1)) cubic-bezier(0.2, 0.9, 0.25, 1.25) both; transform-origin: 128px 128px; }
+.al-go .al-ring { stroke-dasharray: 390; animation: al-draw-ring calc(0.8s * var(--s, 1)) calc(0.25s * var(--s, 1)) cubic-bezier(0.5, 0, 0.2, 1) both; }
+.al-go .al-handle { stroke-dasharray: 80; animation: al-draw-handle calc(0.35s * var(--s, 1)) calc(1s * var(--s, 1)) ease-out both; }
+.al-go .al-glass { animation: al-fade calc(0.5s * var(--s, 1)) calc(1s * var(--s, 1)) ease-out both; }
+.al-go .al-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation:
+    al-eye-open calc(0.45s * var(--s, 1)) calc(1.45s * var(--s, 1)) cubic-bezier(0.3, 1.6, 0.5, 1) both,
+    al-blink calc(0.22s * var(--s, 1)) calc(3.1s * var(--s, 1)) ease-in-out both;
+}
+.al-go .al-pupils { animation: al-look calc(2.2s * var(--s, 1)) calc(1.9s * var(--s, 1)) cubic-bezier(0.6, 0, 0.3, 1) both; }
+.al-go .al-glint { animation: al-sweep calc(0.9s * var(--s, 1)) calc(3.4s * var(--s, 1)) ease-in-out both; }
+.al-go .al-lens-grp { transform-origin: 112px 112px; animation: al-found calc(0.6s * var(--s, 1)) calc(3.75s * var(--s, 1)) cubic-bezier(0.3, 1.6, 0.5, 1) both; }
+.al-go .al-ripple { transform-box: fill-box; transform-origin: center; animation: al-ripple calc(0.9s * var(--s, 1)) calc(3.75s * var(--s, 1)) ease-out both; }
+
+@keyframes al-tile-in { from { transform: scale(0.4) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes al-draw-ring { from { stroke-dashoffset: 390; } to { stroke-dashoffset: 0; } }
+@keyframes al-draw-handle { from { stroke-dashoffset: 80; } to { stroke-dashoffset: 0; } }
+@keyframes al-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes al-eye-open { from { transform: scale(0.1, 0); } to { transform: scale(1); } }
+@keyframes al-blink { 0%, 100% { transform: scale(1); } 50% { transform: scale(1, 0.08); } }
+@keyframes al-look {
+  0% { transform: translate(0, 0); }
+  22% { transform: translate(-3.5px, -1px); }
+  50% { transform: translate(4px, -1px); }
+  78% { transform: translate(4px, 4px); }
+  100% { transform: translate(2px, 2px); }
+}
+@keyframes al-sweep { from { transform: translateX(-90px); } to { transform: translateX(150px); } }
+@keyframes al-found { 0% { transform: scale(1); } 40% { transform: scale(1.1) rotate(-4deg); } 100% { transform: scale(1); } }
+@keyframes al-ripple { from { transform: scale(0.7); opacity: 0.7; } to { transform: scale(1.9); opacity: 0; } }
+
+/* Idle: only the eyes move, forever. The pupils look around, and now and then the eyes blink. */
+.al-idle .al-pupils { animation: al-idle-look 7s ease-in-out infinite, al-idle-hide 7s linear infinite; }
+.al-idle .al-eye { transform-box: fill-box; transform-origin: center; animation: al-idle-blink 7s ease-in-out infinite; }
+@keyframes al-idle-look {
+  0%, 8% { transform: translate(2px, 2px); }
+  18%, 28% { transform: translate(-5px, -1px); }
+  40%, 50% { transform: translate(6px, -2px); }
+  62%, 70% { transform: translate(5px, 5px); }
+  82%, 90% { transform: translate(-4px, 4px); }
+  100% { transform: translate(2px, 2px); }
+}
+@keyframes al-idle-blink { 0%, 33%, 37%, 100% { transform: scale(1); } 35% { transform: scale(1, 0.08); } 76%, 82% { transform: scale(1); } 79% { transform: scale(1, 0.08); } }
+
+@keyframes al-idle-hide { 0%, 33%, 37%, 76%, 82%, 100% { opacity: 1; } 34.5%, 35.5%, 78.5%, 79.5% { opacity: 0; } }
+
+/* Before the pupils start moving they sit at the resting position (static logo too) */
+.al-pupils { transform: translate(2px, 2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .al-go *, .al-idle * { animation: none !important; }
+}
